@@ -1,0 +1,19 @@
+# Runtime dependencies (DSH provides React and the host APIs)
+node_modules/
+
+# The engine is downloaded by the user, never committed
+resources/
+*.exe
+*.nnue
+*.7z
+*.zip
+
+# Local diagnostics
+*.log
+*.jsonl
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

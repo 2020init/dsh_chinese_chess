@@ -1,0 +1,98 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>client.js 渲染验证</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 12px; background: #eceae5; font-family: "Microsoft YaHei", system-ui, sans-serif }
+  .row { display: flex; gap: 12px; align-items: flex-start; justify-content: center; flex-wrap: wrap }
+  .cell { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 8px; }
+  .cell h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: #333 }
+  .err { color: #b3261e; font-size: 12px; white-space: pre-wrap; width: 600px }
+</style>
+</head>
+<body>
+<div class="row" id="root"><div class="cell">加载中…</div></div>
+<script>
+  // Minimal host emulation: run the real plugin factory with a stub `react`.
+  window.__ModuleLoader__ = {
+    load(meta) {
+      try {
+        window.__xqPlugin = meta.factory(window.require)
+      } catch (error) {
+        window.__xqLoadError = error
+      }
+    },
+  }
+  window.__DSH_TRANSPORT__ = { streamBaseUrl: 'http://127.0.0.1:51384' }
+  const fakeReact = {
+    createElement: () => null,
+    useState: (v) => [v, () => {}],
+    useEffect: () => {},
+    useRef: () => ({ current: null }),
+    useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
+    Component: class {},
+  }
+  window.require = (id) => {
+    if (id === 'react') return fakeReact
+    throw new Error('unexpected require: ' + id)
+  }
+</script>
+<script>document.write('<script src="../client.js?v=' + Date.now() + '"><\/script>')</script>
+<script>
+  const root = document.getElementById('root')
+  const params = new URL(location.href).searchParams
+  try {
+    const dbg = window.__xqDebug
+    if (!dbg) throw new Error('__xqDebug missing — factory did not run')
+    if (window.__xqLoadError) throw window.__xqLoadError
+
+    // The position from the user's report: red cannon b6 selected, last move
+    // was the black pawn c6->c5 (a capture), and g6 is a legal capture.
+    const FEN = 'r1bakabr1/9/1cn1c4/pC2p1p1p/2p6/9/P3P1P1P/9/9/RNBAKABNR'
+    const board = dbg.parsePlacement(FEN)
+    const view = {
+      board,
+      selected: 1 + 6 * 9,
+      targets: ['c6', 'd6', 'g6', 'b5', 'b4', 'b3', 'b2', 'b1'],
+      lastMove: { from: 'c6', to: 'c5', captured: true },
+      flipped: false,
+      inCheck: false,
+      over: false,
+      side: 'r',
+      invalid: null,
+      shake: null,
+    }
+    if (params.get('states')) {
+      // exercise the remaining branches: rejected square + check on red
+      view.invalid = 3 + 4 * 9
+      view.inCheck = true
+      view.targets = ['c6', 'g6', 'b5']
+    }
+
+    const only = params.get('t')
+    const keys = only && dbg.THEMES[only] ? [only] : ['A', 'B', 'C']
+    const width = Number(params.get('w') || 300)
+    const cells = keys.map((key) => {
+      const t = dbg.THEMES[key]
+      const svg = dbg.svgBoard(t, view)
+      const problems = []
+      if (!svg.includes('r="18"')) problems.push('no selection ring')
+      if (!svg.includes('#2f6fed')) problems.push('no target colour')
+      if (view.invalid !== null && !svg.includes('xq-pulse')) problems.push('no invalid mark')
+      return `<div class="cell" style="width:${width}px"><h3>${key} · ${t.name}${
+        problems.length ? ' ⚠ ' + problems.join(',') : ''
+      }</h3>${svg}</div>`
+    })
+    root.innerHTML = cells.join('')
+    document.title = 'ok ' + keys.join(',')
+  } catch (error) {
+    root.innerHTML = '<div class="cell err">' + ((error && error.stack) || error) + '</div>'
+    document.title = 'error'
+  }
+</script>
+</body>
+</html>
+

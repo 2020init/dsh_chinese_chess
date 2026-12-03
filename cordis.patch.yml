@@ -1,0 +1,5 @@
+# Xiangqi: Host half serves the rules and the game state over /xiangqi/api/*.
+- insert:
+    - id: xiangqi
+      name: '@local/dsh-xiangqi'
+      config: {}
