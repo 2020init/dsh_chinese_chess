@@ -115,6 +115,8 @@ AnalysisBar({ theme, fen, side, over, engineAvailable, onBestMove })
 
 ## 6. 推荐箭头
 
+![推荐箭头](../assets/arrow.png)
+
 - 数据来自 `bestMove`（UCI），起点终点按棋盘几何换算；
 - 颜色 `#0f766e`（青绿），2px 实线 + 6px 三角头，不透明度 75%；
 - 绘制顺序：`… → 棋子 → 推荐箭头 → 目标 → 选中 → 非法`——在棋子之上，但不遮住可走点；

@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-xiangqi",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Chinese chess for DeepSeek Harness: play a local Pikafish engine with unlimited free undo, three skins, move hints and last-move trail.",
