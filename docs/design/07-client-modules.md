@@ -75,25 +75,23 @@ export function h(...args) { return React.createElement(...args) }
 ## 4. 构建
 
 ```bash
+npm install                            # 只装 esbuild（devDependency）
 node scripts/build-client.mjs          # 生成 client.js
 node scripts/build-client.mjs --check  # 只校验产物是否最新（CI 用）
+node scripts/build-client.mjs --watch  # 开发时监听改动
 ```
 
-- 输入 `client/src/entry.js`，输出仓库根目录的 `client.js`；
-- 输出是一个 IIFE，内含极小的模块表（`__define` / `__require`），入口在末尾执行；
-- 产物顶部带一行 `generated` 注释；
-- 产物提交进仓库；CI 重新构建并 `git diff --exit-code client.js`，防止改了源码忘了构建。
+| 设定 | 值 | 为什么 |
+|---|---|---|
+| `format` | `iife` | 产物要能被普通 `<script>` 直接执行 |
+| `external` | `['react']` | React 由宿主在运行时注入，打进产物既臃肿又重复 |
+| `target` | `chrome120` | DSH 桌面端就是 Chromium |
+| `banner` | 一行 `generated` 注释 | 防止有人手改产物 |
 
-**打包器是自己写的，约 130 行、零依赖。** 原因是它支持的语法就是本项目用的那一个子集：
-
-| 支持 | 说明 |
-|---|---|
-| `import { a, b } from './x.js'` | 命名导入，允许多行 |
-| `import X from './x.js'` | 默认导入（只有 `BoardPanel` 用到） |
-| `export const/let/function/class` | 命名导出 |
-| `export default function Name()` | 默认导出 |
-
-遇到子集之外的写法（`export { ... }`、裸模块、未解析的 `import`）构建会**直接失败并指出文件**，不会产出半成品。原因见 [ADR-0005](../decisions/0005-own-client-bundler.md)。
+- 输入 `client/src/entry.js`，输出仓库根目录的 `client.js`（51 KB，0 warnings）；
+- 产物提交进仓库：使用者克隆即可安装，不需要 `npm install`；
+- CI 用 `--check` 重新构建并比对，防止改了源码忘了构建；
+- 导入不存在的导出、循环引用、语法错误都在构建期失败——这条尤其重要，见 [ADR-0005](../decisions/0005-esbuild-for-client-bundle.md)。
 
 ## 5. 这样拆换来了什么
 

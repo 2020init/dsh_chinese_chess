@@ -1,153 +1,57 @@
-// Builds the single browser artifact DSH expects.
+// Builds the single browser artifact DSH expects (see docs/design/07-client-modules.md).
 //
-// DSH loads one self-contained file for a UI plugin (see
-// docs/design/07-client-modules.md), so `client/src/**` is linked into
-// `client.js` here. The linker is deliberately small and dependency-free:
-// the sources use a strict subset of ES modules (named imports, named exports,
-// one default export), and the build fails loudly on anything outside it.
+// DSH loads one self-contained file for a UI plugin, so `client/src/**` is
+// bundled into `client.js` here. React is deliberately left external: the host
+// hands it to the plugin factory at runtime, and bundling it would both bloat
+// the artifact and duplicate the host's copy.
 //
-// Usage: node scripts/build-client.mjs [--check]
+// Usage:
+//   node scripts/build-client.mjs           # write client.js
+//   node scripts/build-client.mjs --check   # verify client.js is current (CI)
+//   node scripts/build-client.mjs --watch   # rebuild on change
 
-import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'
-import { relative, resolve, dirname, posix } from 'node:path'
+import { build, context } from 'esbuild'
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..')
-const SRC = resolve(ROOT, 'client/src')
 const OUT = resolve(ROOT, 'client.js')
-
-const IMPORT_RE = /import\s+(?:\{([\s\S]*?)\}|([A-Za-z_$][\w$]*))\s+from\s+['"]([^'"]+)['"];?/g
-const EXPORT_DECL_RE = /^export\s+(const|let|function|class)\s+([A-Za-z_$][\w$]*)/gm
-const EXPORT_DEFAULT_RE = /^export\s+default\s+function\s+([A-Za-z_$][\w$]*)/m
-
-function walk(dir, out = []) {
-  for (const name of readdirSync(dir)) {
-    const full = resolve(dir, name)
-    if (statSync(full).isDirectory()) walk(full, out)
-    else if (full.endsWith('.js')) out.push(full)
-  }
-  return out
-}
-
-/** Resolve an import specifier to a module id relative to client/src. */
-function resolveId(fromFile, spec) {
-  if (!spec.startsWith('.')) throw new Error(`${fromFile}: only relative imports are supported, got "${spec}"`)
-  const target = resolve(dirname(fromFile), spec)
-  return relative(SRC, target).split('\\').join('/')
-}
-
-function compile(file) {
-  const id = relative(SRC, file).split('\\').join('/')
-  const source = readFileSync(file, 'utf8')
-
-  if (/^export\s+\{/m.test(source)) throw new Error(`${id}: "export { ... }" is not supported; use export const/function`)
-  if (/^export\s+async\s+function/.test(source)) {
-    // handled explicitly below, this guard keeps the regex honest
-  }
-
-  const named = []
-  let defaultName = null
-
-  const defaultMatch = source.match(EXPORT_DEFAULT_RE)
-  if (defaultMatch) defaultName = defaultMatch[1]
-
-  const imports = []
-  const body = source
-    .replace(IMPORT_RE, (_, names, defaultImport, spec) => {
-      const target = resolveId(file, spec)
-      if (names) {
-        const binding = names
-          .split(',')
-          .map((part) => part.trim())
-          .filter(Boolean)
-        imports.push({ spec, target, names: binding.map((part) => part.split(/\s+as\s+/)[0].trim()) })
-        return `const { ${binding.join(', ')} } = __require(${JSON.stringify(target)});`
-      }
-      if (defaultImport) {
-        imports.push({ spec, target, names: ['default'] })
-        return `const ${defaultImport} = __require(${JSON.stringify(target)}).default;`
-      }
-      throw new Error(`${id}: unsupported import form near "${spec}"`)
-    })
-    .replace(EXPORT_DEFAULT_RE, `function ${defaultName}`)
-    .replace(EXPORT_DECL_RE, (_, kind, name) => {
-      named.push(name)
-      return `${kind} ${name}`
-    })
-    // `async function` is a separate shape from `function`; handle it explicitly
-    .replace(/^export\s+async\s+function\s+([A-Za-z_$][\w$]*)/gm, (_, name) => {
-      named.push(name)
-      return `async function ${name}`
-    })
-
-  if (/(^|\n)\s*export\s/.test(body)) throw new Error(`${id}: unparsed export left in the body`)
-  if (/(^|\n)\s*import\s/.test(body)) throw new Error(`${id}: unparsed import left in the body`)
-
-  const tail = named.map((name) => `  exports.${name} = ${name};`).join('\n')
-  const defaultTail = defaultName ? `  exports.default = ${defaultName};` : ''
-
-  return {
-    id,
-    imports,
-    named,
-    defaultName,
-    code: `__define(${JSON.stringify(id)}, function (exports, __require) {\n${body.trimEnd()}\n${
-      tail ? '\n' + tail + '\n' : ''
-    }${defaultTail ? defaultTail + '\n' : ''}});`,
-  }
-}
-
-const files = walk(SRC).sort()
-const modules = files.map(compile)
-
-// Every referenced id must exist, and every imported name must be exported by
-// its target — otherwise the bundle fails at render time, not build time.
-const known = new Map()
-for (const m of modules) {
-  known.set(m.id, new Set([...m.named, ...(m.defaultName ? ['default'] : [])]))
-}
-for (const m of modules) {
-  for (const imp of m.imports) {
-    const target = imp.target
-    if (!known.has(target)) throw new Error(`${m.id}: imports missing module ${target}`)
-    for (const name of imp.names) {
-      if (!known.get(target).has(name)) {
-        throw new Error(`${m.id}: imports "${name}" from ${target}, which does not export it`)
-      }
-    }
-  }
-}
-
 const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf8'))
 
-const bundle = `/* ${pkg.name} ${pkg.version} — generated by scripts/build-client.mjs; edit client/src/ instead. */
-(function () {
-  'use strict'
-  var __defs = {};
-  var __cache = {};
-  function __define(id, fn) { __defs[id] = fn; }
-  function __require(id) {
-    if (Object.prototype.hasOwnProperty.call(__cache, id)) return __cache[id];
-    if (!Object.prototype.hasOwnProperty.call(__defs, id)) throw new Error('missing module: ' + id);
-    var exports = __cache[id] = {};
-    __defs[id](exports, __require);
-    return exports;
-  }
-${modules.map((m) => m.code).join('\n\n')}
+const options = {
+  entryPoints: [resolve(ROOT, 'client/src/entry.js')],
+  outfile: OUT,
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: ['chrome120'],
+  // The factory receives `require` from the host; keep that call intact.
+  external: ['react'],
+  legalComments: 'none',
+  banner: {
+    js: `/* ${pkg.name} ${pkg.version} — generated by scripts/build-client.mjs; edit client/src/ instead. */`,
+  },
+  logLevel: 'warning',
+}
 
-  __require('entry.js');
-})();
-`
-
-if (process.argv.includes('--check')) {
+if (process.argv.includes('--watch')) {
+  const ctx = await context(options)
+  await ctx.watch()
+  console.log('watching client/src -> client.js')
+} else if (process.argv.includes('--check')) {
+  // Build to memory and compare, so the check never rewrites the file.
+  const result = await build({ ...options, outfile: undefined, write: false })
+  const built = result.outputFiles[0].text
   const current = readFileSync(OUT, 'utf8')
-  if (current !== bundle) {
+  if (current !== built) {
     console.error('client.js is stale — run node scripts/build-client.mjs and commit the result')
     process.exit(1)
   }
-  console.log(`client.js is up to date (${modules.length} modules)`)
+  console.log('client.js is up to date')
 } else {
-  writeFileSync(OUT, bundle, 'utf8')
-  console.log(`built client.js from ${modules.length} modules (${(bundle.length / 1024).toFixed(1)} KB)`)
+  const result = await build(options)
+  const bytes = readFileSync(OUT).length
+  console.log(`built client.js (${(bytes / 1024).toFixed(1)} KB, ${result.warnings.length} warnings)`)
 }

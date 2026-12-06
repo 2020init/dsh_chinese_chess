@@ -39,7 +39,7 @@
 | [0002](decisions/0002-svg-as-string.md) | 棋盘 SVG 以字符串渲染 |
 | [0003](decisions/0003-engine-not-vendored.md) | 引擎不随仓库分发 |
 | [0004](decisions/0004-gpl-3.0.md) | 插件采用 GPL-3.0 |
-| [0005](decisions/0005-own-client-bundler.md) | 自研零依赖客户端打包器 |
+| [0005](decisions/0005-esbuild-for-client-bundle.md) | 客户端产物用 esbuild 打包 |
 
 ## 约定
 

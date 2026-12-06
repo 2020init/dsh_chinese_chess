@@ -13,6 +13,7 @@
 ## 跑测试
 
 ```bash
+npm install                            # 只装 esbuild，构建需要
 node scripts/build-client.mjs          # 改了 client/src 之后必跑，产物要一起提交
 node scripts/build-client.mjs --check  # 只校验产物是否最新（CI 也跑这个）
 node test/renderer.mjs                 # 绘制顺序回归（上一手→棋子→箭头→目标→选中）

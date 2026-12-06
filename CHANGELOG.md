@@ -15,7 +15,7 @@
 
 - 客户端源码拆分为 client/src/**（14 个模块），client.js 改为构建产物
 - 新增 	est/renderer.mjs：直接对纯渲染器断言绘制顺序（上一手 → 棋子 → 推荐箭头 → 目标 → 选中）
-- 新增零依赖构建脚本 scripts/build-client.mjs 与 docs/design/07-client-modules.md
+- 客户端改用 esbuild 打包（`scripts/build-client.mjs`），产物 `client.js` 提交进仓库；新增 `docs/design/07-client-modules.md`
 
 ## [0.6.0] — 2026-12-06
 

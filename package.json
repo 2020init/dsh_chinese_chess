@@ -5,7 +5,13 @@
   "type": "module",
   "description": "Chinese chess for DeepSeek Harness: play a local Pikafish engine with unlimited free undo, three skins, move hints and last-move trail.",
   "license": "GPL-3.0-only",
-  "keywords": ["dsh", "dsh-plugin", "xiangqi", "chinese-chess", "pikafish"],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "xiangqi",
+    "chinese-chess",
+    "pikafish"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/2020init/dsh_chinese_chess.git"
@@ -14,7 +20,14 @@
     ".": "./index.js",
     "./client": "./client.js"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "lib", "README.md", "LICENSE"],
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "node scripts/build-client.mjs",
     "check:client": "node scripts/build-client.mjs --check",
@@ -22,11 +35,18 @@
     "check:docs": "node scripts/check-docs.mjs"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
