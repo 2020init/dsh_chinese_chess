@@ -102,14 +102,14 @@ export const pruneTo = (evals, plies) => {
  * would invent a trend that was never measured. Long games are sampled down to
  * `maxDots` points (always keeping the last one).
  */
-export const layout = (series, width, height, maxDots = 120) => {
+export const layout = (series, width, height, maxDots = 120, padX = 0) => {
   const list = series || []
   const count = list.length
   if (!count) return { dots: [], segments: [] }
   const stride = count > maxDots ? Math.ceil(count / maxDots) : 1
   const mid = height / 2
   const span = Math.max(0, mid - 3)
-  const step = count > 1 ? width / (count - 1) : 0
+  const step = count > 1 ? (width - padX * 2) / (count - 1) : 0
   const dots = []
   let pendingGap = false
   for (let index = 0; index < count; index += 1) {
@@ -121,7 +121,7 @@ export const layout = (series, width, height, maxDots = 120) => {
     if (index % stride !== 0 && index !== count - 1) continue
     dots.push({
       index,
-      x: count > 1 ? index * step : width / 2,
+      x: count > 1 ? padX + index * step : width / 2,
       y: mid - yOf(entry.point) * span,
       text: entry.text,
       point: entry.point,

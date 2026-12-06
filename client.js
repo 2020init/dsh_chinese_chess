@@ -629,14 +629,14 @@
     }
     return removed;
   };
-  var layout = (series, width, height, maxDots = 120) => {
+  var layout = (series, width, height, maxDots = 120, padX = 0) => {
     const list = series || [];
     const count = list.length;
     if (!count) return { dots: [], segments: [] };
     const stride = count > maxDots ? Math.ceil(count / maxDots) : 1;
     const mid = height / 2;
     const span = Math.max(0, mid - 3);
-    const step = count > 1 ? width / (count - 1) : 0;
+    const step = count > 1 ? (width - padX * 2) / (count - 1) : 0;
     const dots = [];
     let pendingGap = false;
     for (let index = 0; index < count; index += 1) {
@@ -648,7 +648,7 @@
       if (index % stride !== 0 && index !== count - 1) continue;
       dots.push({
         index,
-        x: count > 1 ? index * step : width / 2,
+        x: count > 1 ? padX + index * step : width / 2,
         y: mid - yOf(entry.point) * span,
         text: entry.text,
         point: entry.point,
@@ -671,42 +671,44 @@
   var moveLabel = (index) => index === 0 ? "\u5F00\u5C40" : "\u7B2C " + Math.ceil(index / 2) + " \u624B";
 
   // client/src/ui/EvalChart.js
-  var W2 = 240;
   var HEIGHT = 44;
+  var PAD_X = 4;
   var pathOf = (seg) => seg.map((dot, index) => (index ? "L" : "M") + dot.x.toFixed(1) + " " + dot.y.toFixed(1)).join(" ");
-  var areaOf = (seg, mid) => {
+  var areaOf = (seg, bottom) => {
     const first = seg[0];
     const last = seg[seg.length - 1];
-    return "M" + first.x.toFixed(1) + " " + mid + " " + seg.map((dot) => "L" + dot.x.toFixed(1) + " " + dot.y.toFixed(1)).join(" ") + " L" + last.x.toFixed(1) + " " + mid + " Z";
+    return "M" + first.x.toFixed(1) + " " + bottom + " " + seg.map((dot) => "L" + dot.x.toFixed(1) + " " + dot.y.toFixed(1)).join(" ") + " L" + last.x.toFixed(1) + " " + bottom + " Z";
   };
-  function EvalChart({ series, theme }) {
+  function EvalChart({ series, theme, width = 260 }) {
     const A = theme.analysis;
+    const W2 = Math.max(60, Math.round(width));
     const mid = HEIGHT / 2;
-    const { dots, segments } = layout(series, W2, HEIGHT);
-    const areas = segments.filter((seg) => seg.length > 1).map((seg) => areaOf(seg, mid));
-    const current = series && series.length ? series.length - 1 : -1;
-    const clipped = (id, fill) => h(
-      "g",
-      { clipPath: "url(#" + id + ")" },
-      areas.map((d, index) => h("path", { key: "area" + index, d, fill, stroke: "none" }))
-    );
+    const { dots, segments } = layout(series, W2, HEIGHT, 120, PAD_X);
+    const areas = segments.filter((seg) => seg.length > 1).map((seg) => areaOf(seg, HEIGHT));
+    const last = series && series.length ? series.length - 1 : -1;
+    const spacing = dots.length > 1 ? Math.abs(dots[1].x - dots[0].x) : W2;
+    const hit = Math.min(9, Math.max(4, spacing / 2));
     return h(
       "svg",
       {
-        width: "100%",
+        width: W2,
         height: HEIGHT,
         viewBox: "0 0 " + W2 + " " + HEIGHT,
-        preserveAspectRatio: "none",
         role: "img",
         "aria-label": "\u8BC4\u5206\u5386\u53F2",
-        style: { display: "block", flex: "0 0 auto" }
+        style: { display: "block" }
       },
       h(
         "defs",
         null,
-        h("clipPath", { id: "xqEvalTop" }, h("rect", { x: 0, y: 0, width: W2, height: mid })),
-        h("clipPath", { id: "xqEvalBottom" }, h("rect", { x: 0, y: mid, width: W2, height: HEIGHT - mid }))
+        h(
+          "linearGradient",
+          { id: "xqEvalFill", x1: 0, y1: 0, x2: 0, y2: 1 },
+          h("stop", { offset: "0%", stopColor: A.line, stopOpacity: 0.2 }),
+          h("stop", { offset: "100%", stopColor: A.line, stopOpacity: 0.01 })
+        )
       ),
+      // Zero line: level, not an axis to read values off.
       h("line", {
         x1: 0,
         y1: mid,
@@ -714,40 +716,40 @@
         y2: mid,
         stroke: A.axis,
         strokeWidth: 1,
-        strokeDasharray: "3 3",
-        vectorEffect: "non-scaling-stroke"
+        strokeDasharray: "2 3"
       }),
-      clipped("xqEvalTop", A.fillUp),
-      clipped("xqEvalBottom", A.fillDown),
+      areas.map((d, index) => h("path", { key: "area" + index, d, fill: "url(#xqEvalFill)", stroke: "none" })),
       segments.map(
         (seg, index) => h("path", {
           key: "line" + index,
           d: pathOf(seg),
           fill: "none",
           stroke: A.line,
-          strokeWidth: 1.4,
+          strokeWidth: 1.6,
           strokeLinejoin: "round",
-          strokeLinecap: "round",
-          vectorEffect: "non-scaling-stroke"
+          strokeLinecap: "round"
         })
       ),
-      dots.map((dot) => {
-        const live = dot.index === current;
-        return h(
+      // Invisible hit targets: one per scored position, carrying the hover text.
+      // Drawing a visible dot per position turned the curve into a row of beads.
+      dots.map(
+        (dot) => h(
           "circle",
-          {
-            key: "dot" + dot.index,
-            cx: dot.x.toFixed(1),
-            cy: dot.y.toFixed(1),
-            r: live ? 2.8 : 1.7,
-            fill: live ? A.red : A.line,
-            stroke: live ? A.line : "none",
-            strokeWidth: live ? 1 : 0,
-            vectorEffect: "non-scaling-stroke"
-          },
+          { key: "hit" + dot.index, cx: dot.x.toFixed(1), cy: dot.y.toFixed(1), r: hit, fill: "transparent" },
           h("title", null, moveLabel(dot.index) + (dot.text ? " " + dot.text : "") + " \xB7 " + scoreText(dot.point))
-        );
-      })
+        )
+      ),
+      dots.filter((dot) => dot.index === last).map(
+        (dot) => h("circle", {
+          key: "now",
+          cx: dot.x.toFixed(1),
+          cy: dot.y.toFixed(1),
+          r: 3,
+          fill: plotValue(dot.point) >= 0 ? A.red : A.black,
+          stroke: theme.panel.bg,
+          strokeWidth: 1.5
+        })
+      )
     );
   }
 
@@ -860,6 +862,22 @@
       if (pruneTo(evalsRef.current, plies)) bumpEvals((value) => value + 1);
     }, [currentFen]);
     const series = React.useMemo(() => seriesOf(plies, evalsRef.current), [plies, evalSeq]);
+    const chartRef = React.useRef(null);
+    const [chartWidth, setChartWidth] = React.useState(280);
+    React.useEffect(() => {
+      if (!analysisOpen) return void 0;
+      const node = chartRef.current;
+      if (!node) return void 0;
+      const measure = () => {
+        const next = Math.round(node.clientWidth);
+        if (next > 0) setChartWidth(next);
+      };
+      measure();
+      if (typeof ResizeObserver === "undefined") return void 0;
+      const observer = new ResizeObserver(measure);
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, [analysisOpen]);
     React.useEffect(() => {
       if (!analysisOpen || engineMissing || !plies.length) return void 0;
       const gaps = gapsOf(plies.slice(0, -1), evalsRef.current);
@@ -1287,7 +1305,7 @@
     ) : null;
     const analysisBlock = engineMissing ? null : h(
       "div",
-      { style: { position: "relative", borderTop: "1px solid " + P.rule, marginTop: 6, paddingTop: 4 } },
+      { style: { position: "relative", width: "100%", maxWidth: 440, margin: "6px auto 0", borderTop: "1px solid " + P.rule, paddingTop: 4 } },
       h(
         "div",
         {
@@ -1299,7 +1317,7 @@
           },
           style: { display: "flex", alignItems: "center", gap: 6, height: 20, cursor: "pointer", fontSize: 11, color: P.sub }
         },
-        h("span", { style: { width: 9, fontSize: 9 } }, analysisOpen ? "\u25BE" : "\u25B8"),
+        h("span", { style: { width: 10, fontSize: 10 } }, analysisOpen ? "\u25BE" : "\u25B8"),
         h("span", null, "\u5206\u6790"),
         analysisOpen ? h("span", { style: { fontWeight: 600, color: P.ink, fontVariantNumeric: "tabular-nums" } }, currentText) : null,
         h("span", { style: { flex: 1 } }),
@@ -1341,7 +1359,7 @@
         ),
         h("span", { style: { flex: 1, textAlign: "right" } }, tailText)
       ) : null,
-      analysisOpen ? h("div", { style: { height: 44, margin: "2px 0 0" } }, h(EvalChart, { series, theme })) : null,
+      analysisOpen ? h("div", { ref: chartRef, style: { height: 44, margin: "2px 0 0" } }, h(EvalChart, { series, theme, width: chartWidth })) : null,
       analysisOpen ? h(
         "div",
         { style: { display: "flex", gap: 6, height: 18, fontSize: 10.5, color: A.muted } },

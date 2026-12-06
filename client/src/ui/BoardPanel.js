@@ -166,6 +166,25 @@ export default function Board() {
 
   const series = React.useMemo(() => seriesOf(plies, evalsRef.current), [plies, evalSeq])
 
+  // The chart is laid out in real pixels: a stretched viewBox turned every dot
+  // into an oval once the sidebar got wide. Measure the slot instead.
+  const chartRef = React.useRef(null)
+  const [chartWidth, setChartWidth] = React.useState(280)
+  React.useEffect(() => {
+    if (!analysisOpen) return undefined
+    const node = chartRef.current
+    if (!node) return undefined
+    const measure = () => {
+      const next = Math.round(node.clientWidth)
+      if (next > 0) setChartWidth(next)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [analysisOpen])
+
   // Back-fill. Normal play records every position as it happens, so gaps only
   // exist after a page reload or a plugin upgrade. One request at a time: the
   // engine is serial, and this must never delay the player's own moves.
@@ -678,7 +697,7 @@ export default function Board() {
     ? null
     : h(
         'div',
-        { style: { position: 'relative', borderTop: '1px solid ' + P.rule, marginTop: 6, paddingTop: 4 } },
+        { style: { position: 'relative', width: '100%', maxWidth: 440, margin: '6px auto 0', borderTop: '1px solid ' + P.rule, paddingTop: 4 } },
         h(
           'div',
           {
@@ -690,7 +709,7 @@ export default function Board() {
             },
             style: { display: 'flex', alignItems: 'center', gap: 6, height: 20, cursor: 'pointer', fontSize: 11, color: P.sub },
           },
-          h('span', { style: { width: 9, fontSize: 9 } }, analysisOpen ? '▾' : '▸'),
+          h('span', { style: { width: 10, fontSize: 10 } }, analysisOpen ? '▾' : '▸'),
           h('span', null, '分析'),
           analysisOpen
             ? h('span', { style: { fontWeight: 600, color: P.ink, fontVariantNumeric: 'tabular-nums' } }, currentText)
@@ -739,7 +758,7 @@ export default function Board() {
             )
           : null,
         analysisOpen
-          ? h('div', { style: { height: 44, margin: '2px 0 0' } }, h(EvalChart, { series, theme }))
+          ? h('div', { ref: chartRef, style: { height: 44, margin: '2px 0 0' } }, h(EvalChart, { series, theme, width: chartWidth }))
           : null,
         analysisOpen
           ? h(
