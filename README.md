@@ -159,6 +159,27 @@ curl http://127.0.0.1:<DSH 端口>/xiangqi/api/engine/status
 
 ## 开发
 
+### 构建客户端产物
+
+`client.js` 是**构建产物**，源码在 `client/src/**`（14 个模块）。改完源码必须重新构建并把产物一起提交：
+
+```bash
+npm install                            # 首次：只装 esbuild（devDependency）
+node scripts/build-client.mjs          # 生成 client.js
+node scripts/build-client.mjs --check  # 只校验产物是否最新（CI 用）
+node scripts/build-client.mjs --watch  # 开发时监听改动
+```
+
+三条约定：
+
+1. **不要手改 `client.js`**——产物的第一行就写着它是由脚本生成的；
+2. 使用者不需要构建：产物已在仓库里，克隆即可安装；`npm install` 只对改源码的人有必要；
+3. CI 会跑 `--check`，源码改了但产物没提交，构建流水线会红。
+
+打包用 esbuild，`react` 标记为 external（由宿主在运行时注入），所以产物 51 KB、零运行时依赖。设计与取舍见 [`docs/design/07-client-modules.md`](docs/design/07-client-modules.md)、[`docs/decisions/0005-esbuild-for-client-bundle.md`](docs/decisions/0005-esbuild-for-client-bundle.md)。
+
+### 跑测试
+
 ```bash
 # 渲染层回归：绘制顺序与状态标记（不需要浏览器）
 node test/renderer.mjs
