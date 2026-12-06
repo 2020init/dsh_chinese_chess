@@ -16,6 +16,7 @@
 | 文档 | 内容 | 状态 |
 |---|---|---|
 | [PRD-game.md](product/PRD-game.md) | 对局：棋盘、选边、悔棋、难度、音效、皮肤 | 已实现，维护中 |
+| [PRD-analysis.md](product/PRD-analysis.md) | 棋盘分析条、评分、推荐着法、中文记谱 | 设计中 |
 | [roadmap.md](product/roadmap.md) | 里程碑与当前进度 | 维护中 |
 
 ### 方案
@@ -26,6 +27,8 @@
 | [02-rules-kernel.md](design/02-rules-kernel.md) | 棋盘表示、走法生成、perft 基准 |
 | [03-ui-language.md](design/03-ui-language.md) | 状态配色、绘制顺序、几何常量、皮肤 token |
 | [04-client-host-bridge.md](design/04-client-host-bridge.md) | DSH 插件如何注册路由与侧栏标签页 |
+| [05-notation.md](design/05-notation.md) | 中文记谱：纵线编号、前后子消歧、退化策略 |
+| [06-analysis-bar.md](design/06-analysis-bar.md) | 分析条：评分换算、PV 推演、触发时机、推荐箭头 |
 
 ### 决策记录
 
