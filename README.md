@@ -4,11 +4,11 @@
 
 不是网页游戏，也不是单独的应用——它是 DSH 的一个插件（Host 插件 + Client 界面插件），棋盘挂在右侧栏的标签页里，可以和终端、文件、浏览器并排。
 
-![木质皮肤](screenshots/board-wood.png)
+![木质皮肤](docs/assets/board-wood.png)
 
 三套皮肤（木质 / 扁平 / 宣纸）随选随换，偏好本地持久化：
 
-![三套皮肤](screenshots/skins.png)
+![三套皮肤](docs/assets/skins.png)
 
 ---
 
@@ -147,9 +147,11 @@ curl http://127.0.0.1:<DSH 端口>/xiangqi/api/engine/status
 │   └── engine.js         # UCI 子进程封装
 ├── test/
 │   ├── perft.mjs         # 走法生成回归（对齐公开 perft 基准）
-│   └── engine-check.mjs  # 引擎握手与搜索冒烟测试
-└── tools/
-    └── harness.html      # 不开 GUI 也能渲染真实棋盘（供验证/截图）
+│   ├── engine-check.mjs  # 引擎握手与搜索冒烟测试
+│   └── host-smoke.mjs    # 路由 + 引擎解析（用假 ctx，不需要 DSH）
+├── tools/
+│   └── harness.html      # 不开 GUI 也能渲染真实棋盘（供验证/截图）
+└── docs/                 # 需求 / 方案 / 决策 / 截图，见 docs/README.md
 ```
 
 ---
@@ -165,6 +167,9 @@ node test/engine-check.mjs /path/to/pikafish
 
 # Host 冒烟：把 plugin 路由挂到假 ctx 上，验证引擎能从 resources/ 被找到
 node test/host-smoke.mjs
+
+# 文档脱敏检查：文档里不允许出现本机绝对路径或凭据（CI 也会跑）
+node scripts/check-docs.mjs
 ```
 
 渲染层可以不开 DSH GUI 验证：`tools/harness.html` 会加载**真实的** `client.js`，只调用纯函数 `svgBoard()` 出图，三套皮肤并排。
@@ -173,6 +178,13 @@ node test/host-smoke.mjs
 chrome --headless=new --window-size=980,430 --screenshot=harness.png \
   "file:///<repo>/tools/harness.html"
 ```
+
+### 文档从哪看起
+
+- 需求：[`docs/product/PRD-game.md`](docs/product/PRD-game.md)
+- 方案：[`docs/design/01-architecture.md`](docs/design/01-architecture.md)
+- 为什么这么选：[`docs/decisions/`](docs/decisions/)
+- 全部索引：[`docs/README.md`](docs/README.md)
 
 ---
 
