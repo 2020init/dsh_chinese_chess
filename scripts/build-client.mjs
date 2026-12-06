@@ -42,6 +42,9 @@ function compile(file) {
   const source = readFileSync(file, 'utf8')
 
   if (/^export\s+\{/m.test(source)) throw new Error(`${id}: "export { ... }" is not supported; use export const/function`)
+  if (/^export\s+async\s+function/.test(source)) {
+    // handled explicitly below, this guard keeps the regex honest
+  }
 
   const named = []
   let defaultName = null
@@ -52,17 +55,17 @@ function compile(file) {
   const imports = []
   const body = source
     .replace(IMPORT_RE, (_, names, defaultImport, spec) => {
-      imports.push(spec)
       const target = resolveId(file, spec)
       if (names) {
         const binding = names
           .split(',')
           .map((part) => part.trim())
           .filter(Boolean)
-          .join(', ')
-        return `const { ${binding} } = __require(${JSON.stringify(target)});`
+        imports.push({ spec, target, names: binding.map((part) => part.split(/\s+as\s+/)[0].trim()) })
+        return `const { ${binding.join(', ')} } = __require(${JSON.stringify(target)});`
       }
       if (defaultImport) {
+        imports.push({ spec, target, names: ['default'] })
         return `const ${defaultImport} = __require(${JSON.stringify(target)}).default;`
       }
       throw new Error(`${id}: unsupported import form near "${spec}"`)
@@ -72,7 +75,13 @@ function compile(file) {
       named.push(name)
       return `${kind} ${name}`
     })
+    // `async function` is a separate shape from `function`; handle it explicitly
+    .replace(/^export\s+async\s+function\s+([A-Za-z_$][\w$]*)/gm, (_, name) => {
+      named.push(name)
+      return `async function ${name}`
+    })
 
+  if (/(^|\n)\s*export\s/.test(body)) throw new Error(`${id}: unparsed export left in the body`)
   if (/(^|\n)\s*import\s/.test(body)) throw new Error(`${id}: unparsed import left in the body`)
 
   const tail = named.map((name) => `  exports.${name} = ${name};`).join('\n')
@@ -81,6 +90,8 @@ function compile(file) {
   return {
     id,
     imports,
+    named,
+    defaultName,
     code: `__define(${JSON.stringify(id)}, function (exports, __require) {\n${body.trimEnd()}\n${
       tail ? '\n' + tail + '\n' : ''
     }${defaultTail ? defaultTail + '\n' : ''}});`,
@@ -90,12 +101,21 @@ function compile(file) {
 const files = walk(SRC).sort()
 const modules = files.map(compile)
 
-// Every referenced id must exist, or the bundle would fail at runtime.
-const known = new Set(modules.map((m) => m.id))
+// Every referenced id must exist, and every imported name must be exported by
+// its target — otherwise the bundle fails at render time, not build time.
+const known = new Map()
 for (const m of modules) {
-  for (const spec of m.imports) {
-    const target = resolveId(resolve(SRC, m.id), spec)
+  known.set(m.id, new Set([...m.named, ...(m.defaultName ? ['default'] : [])]))
+}
+for (const m of modules) {
+  for (const imp of m.imports) {
+    const target = imp.target
     if (!known.has(target)) throw new Error(`${m.id}: imports missing module ${target}`)
+    for (const name of imp.names) {
+      if (!known.get(target).has(name)) {
+        throw new Error(`${m.id}: imports "${name}" from ${target}, which does not export it`)
+      }
+    }
   }
 }
 

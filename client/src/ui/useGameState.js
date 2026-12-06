@@ -9,7 +9,7 @@ export function useGameState() {
   return [state, store.set]
 }
 
-async function fetchState() {
+export async function fetchState() {
   try {
     const res = await fetch(api('state'))
     const body = await res.json()

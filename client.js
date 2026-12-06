@@ -1662,6 +1662,7 @@ async function fetchState() {
 }
 
   exports.useGameState = useGameState;
+  exports.fetchState = fetchState;
 });
 
   __require('entry.js');
