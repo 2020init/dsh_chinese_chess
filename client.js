@@ -84,9 +84,12 @@ window.__ModuleLoader__.load({
     if (!window.__xqErrorHook) {
       window.__xqErrorHook = true
       window.addEventListener('error', (event) => {
+        const message = String(event.message || '')
+        // Chrome reports benign ResizeObserver bookkeeping as an error event.
+        if (/ResizeObserver loop/.test(message)) return
         report({
           phase: 'client-error',
-          message: String(event.message || ''),
+          message,
           source: String(event.filename || ''),
           stack: String((event.error && event.error.stack) || '').slice(0, 600),
         })
@@ -702,6 +705,25 @@ window.__ModuleLoader__.load({
         const board = parsePlacement(state.fen)
         const piece = board[sq]
 
+        // Ask the host for a piece's legal targets. Used for a fresh selection
+        // and for switching from one of your pieces to another.
+        const selectPiece = (target) => {
+          setSelected(target)
+          setTargets([])
+          fetch(api('legal') + '?from=' + toUci(target))
+            .then((r) => r.json())
+            .then((body) => {
+              if (!body.targets || body.targets.length === 0) {
+                setSelected(null)
+                shake(target)
+                showToast(state.inCheck ? REASON_TEXT['must-resolve-check'] : REASON_TEXT['no-legal-moves'])
+                return
+              }
+              setTargets(body.targets)
+            })
+            .catch(() => setSelected(null))
+        }
+
         if (selected !== null) {
           if (targets.some((uci) => fromUci(uci) === sq)) {
             const from = selected
@@ -728,6 +750,12 @@ window.__ModuleLoader__.load({
             setTargets([])
             return
           }
+          // Clicking one of your own pieces while another is selected means
+          // "I changed my mind" — switch the selection instead of rejecting it.
+          if (piece && (piece === piece.toUpperCase() ? 'r' : 'b') === state.side) {
+            selectPiece(sq)
+            return
+          }
           flash(sq)
           explain(selected, sq).then(showToast)
           setSelected(null)
@@ -736,23 +764,11 @@ window.__ModuleLoader__.load({
         }
 
         if (!piece) return
-        const ownSide = piece === piece.toUpperCase() ? 'r' : 'b'
-        if (ownSide !== state.side) {
+        if ((piece === piece.toUpperCase() ? 'r' : 'b') !== state.side) {
           showToast(REASON_TEXT['opponent-piece'])
           return
         }
-        fetch(api('legal') + '?from=' + toUci(sq))
-          .then((r) => r.json())
-          .then((body) => {
-            if (!body.targets || body.targets.length === 0) {
-              shake(sq)
-              showToast(state.inCheck ? REASON_TEXT['must-resolve-check'] : REASON_TEXT['no-legal-moves'])
-              return
-            }
-            setSelected(sq)
-            setTargets(body.targets)
-          })
-          .catch(() => {})
+        selectPiece(sq)
       }
 
       if (!state) {
