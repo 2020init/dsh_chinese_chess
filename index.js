@@ -26,11 +26,15 @@ import {
   uciToSq,
 } from './lib/rules.js'
 import { UciEngine } from './lib/engine.js'
+import { moveToChinese } from './lib/notation.js'
 
 export const inject = ['webServer']
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const REPORT = join(tmpdir(), 'dsh-xiangqi.log')
+
+/** Analysis time budgets the client is allowed to ask for (see PRD-analysis). */
+const ANALYSIS_MS = [300, 500, 2000]
 
 /** Difficulty ladder: skill is Pikafish's Skill Level, movetime caps thinking. */
 const DIFFICULTY = {
@@ -296,6 +300,60 @@ export function apply(ctx, config) {
         elapsedMs: result.elapsedMs,
         difficulty: ladder.label,
       },
+    })
+  })
+
+  // Board evaluation for the *current* position (not the engine's own reply).
+  // Read-only: never mutates the game. See docs/design/06-analysis-bar.md.
+  register(ctx, '/xiangqi/api/analyze', async (req, res, url) => {
+    const requested = Number(url.searchParams.get('ms'))
+    const movetimeMs = ANALYSIS_MS.includes(requested) ? requested : 500
+    const instance = await getEngine()
+    const fen = toFen(game.state)
+    const side = game.state.side
+    // Full strength on purpose: analysis must not inherit the game difficulty.
+    const result = await instance.search(fen, { skill: 20, movetimeMs })
+
+    let redScore = null
+    let mate = null
+    if (result.score && typeof result.score.value === 'number') {
+      const signed = side === 'r' ? result.score.value : -result.score.value
+      if (result.score.type === 'mate') mate = signed
+      else redScore = signed
+    }
+
+    // The PV is a sequence: each move must be described against the position it
+    // is actually played in, otherwise the piece names drift after move one.
+    const pv = (result.pv || []).slice(0, 8)
+    const pvText = []
+    const trial = parseFen(fen)
+    for (const uci of pv) {
+      let note = null
+      try {
+        const from = uciToSq(uci.slice(0, 2))
+        const to = uciToSq(uci.slice(2, 4))
+        note = moveToChinese(trial.board, trial.side, from, to)
+        const move = legalMoves(trial).find((m) => m.from === from && m.to === to)
+        if (!move) break
+        makeMove(trial, move)
+      } catch {
+        break
+      }
+      pvText.push(note.text)
+    }
+
+    json(req, res, 200, {
+      ok: true,
+      fen,
+      side,
+      score: result.score,
+      redScore,
+      mate,
+      depth: result.depth,
+      bestMove: result.bestMove,
+      pv,
+      pvText,
+      elapsedMs: result.elapsedMs,
     })
   })
 

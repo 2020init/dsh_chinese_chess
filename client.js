@@ -38,6 +38,10 @@ window.__ModuleLoader__.load({
     const MIN_THINK_PAUSE_MS = 550
     const SOUND_KEY = 'xiangqi.sound'
     const THEME_KEY = 'xiangqi.theme'
+    const ANALYSIS_KEY = 'xiangqi.analysis'
+    const ANALYSIS_MS_KEY = 'xiangqi.analysis.ms'
+    const ARROW_KEY = 'xiangqi.analysis.arrow'
+    const ANALYSIS_LEVELS = [300, 500, 2000]
     const ENGINE_URL = 'https://github.com/official-pikafish/Pikafish/releases/latest'
     const TAB_ID = '@local/dsh-xiangqi/tab'
     const KIND = 'xiangqi'
@@ -47,6 +51,7 @@ window.__ModuleLoader__.load({
     const TGT = '#2f6fed' // legal move
     const LST = '#7a7266' // last move
     const CHK = '#d93025' // check / illegal
+    const ARROW = '#0f766e' // engine recommendation
 
     const GLYPH = {
       K: '帅', A: '仕', B: '相', N: '马', R: '车', C: '炮', P: '兵',
@@ -157,6 +162,7 @@ window.__ModuleLoader__.load({
         piece: { fill: 'url(#xqPiece)', ring: 1.8, inner: 0.55, shadow: 'url(#xqShadow)', font: KAI, size: 17, weight: 700, hi: 0.38 },
         side: { red: '#a52a1e', black: '#26313c' },
         btn: { main: '#8a5a2b', mainText: '#fffdf7', ghost: '#6b5535', ghostBorder: '#d9c8a8' },
+        analysis: { text: '#4a3c2a', muted: '#8a7857', track: '#e6d8bf', red: '#b3261e', black: '#2b333d' },
         defs: `<radialGradient id="xqSurface" cx="42%" cy="34%" r="80%">
             <stop offset="0" stop-color="#fdf1d5"/><stop offset=".58" stop-color="#f6e4bd"/><stop offset="1" stop-color="#e6cc9c"/></radialGradient>
           <radialGradient id="xqPiece" cx="36%" cy="30%" r="76%">
@@ -185,6 +191,7 @@ window.__ModuleLoader__.load({
         piece: { fill: '#ffffff', ring: 2, inner: 0, shadow: 'url(#xqShadow)', font: SANS, size: 16, weight: 600, hi: 0.55 },
         side: { red: '#dc2626', black: '#1f2937' },
         btn: { main: '#2563eb', mainText: '#ffffff', ghost: '#374151', ghostBorder: '#d7dde5' },
+        analysis: { text: '#111827', muted: '#6b7280', track: '#e5e7eb', red: '#dc2626', black: '#1f2937' },
         defs: `<filter id="xqShadow" x="-50%" y="-50%" width="200%" height="200%">
             <feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#0f172a" flood-opacity=".10"/></filter>`,
       },
@@ -208,6 +215,7 @@ window.__ModuleLoader__.load({
         piece: { fill: '#fffdf7', ring: 1.6, inner: 0.5, shadow: 'none', font: KAI, size: 17, weight: 700, hi: 0.4 },
         side: { red: '#9c2f22', black: '#2f2a24' },
         btn: { main: '#3f382e', mainText: '#fdfaf3', ghost: '#5c5346', ghostBorder: '#d5cbb5' },
+        analysis: { text: '#3f382e', muted: '#8b8271', track: '#e8e0cf', red: '#9c2f22', black: '#2f2a24' },
         defs: `<radialGradient id="xqSurface" cx="46%" cy="38%" r="82%">
             <stop offset="0" stop-color="#fefcf6"/><stop offset="1" stop-color="#f6efe0"/></radialGradient>
           <filter id="xqSoft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7"/></filter>`,
@@ -223,6 +231,22 @@ window.__ModuleLoader__.load({
         return THEMES[raw] ? raw : 'A'
       } catch {
         return 'A'
+      }
+    }
+
+    const readPref = (key, fallback) => {
+      try {
+        const raw = window.localStorage.getItem(key)
+        return raw === null ? fallback : raw
+      } catch {
+        return fallback
+      }
+    }
+    const writePref = (key, value) => {
+      try {
+        window.localStorage.setItem(key, value)
+      } catch {
+        /* private mode */
       }
     }
     const writeTheme = (key) => {
@@ -259,7 +283,7 @@ window.__ModuleLoader__.load({
     }
 
     function svgBoard(t, view) {
-      const { board, selected, targets, lastMove, flipped, inCheck, over, side, invalid, shake } = view
+      const { board, selected, targets, lastMove, flipped, inCheck, over, side, invalid, shake, arrow, arrowDim } = view
       const yAt = (rank) => PAD + (flipped ? rank : RANKS - 1 - rank) * CELL
       const tx = (f) => xAt(f)
       const out = []
@@ -381,6 +405,32 @@ window.__ModuleLoader__.load({
         })
       }
       out.push(pieces)
+
+      // ---- engine recommendation (opt-in): drawn above pieces, below targets
+      if (typeof arrow === 'string' && arrow.length >= 4) {
+        const af = fromUci(arrow.slice(0, 2))
+        const at = fromUci(arrow.slice(2, 4))
+        const ax = tx(fileOf(af))
+        const ay = yAt(rankOf(af))
+        const bx = tx(fileOf(at))
+        const by = yAt(rankOf(at))
+        const dx = bx - ax
+        const dy = by - ay
+        const len = Math.hypot(dx, dy)
+        if (len > 1) {
+          const ux = dx / len
+          const uy = dy / len
+          const sx = ax + ux * 18
+          const sy = ay + uy * 18
+          const ex = bx - ux * 22
+          const ey = by - uy * 22
+          const op = arrowDim ? 0.4 : 0.75
+          out.push(`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${ARROW}" stroke-width="2"
+            opacity="${op}" stroke-linecap="round"/>`)
+          out.push(`<path d="M ${ex} ${ey} L ${ex - ux * 7 - uy * 4.5} ${ey - uy * 7 + ux * 4.5}
+            L ${ex - ux * 7 + uy * 4.5} ${ey - uy * 7 - ux * 4.5} Z" fill="${ARROW}" opacity="${op}"/>`)
+        }
+      }
 
       // ---- legal targets, above the pieces
       for (const uci of targets) {
@@ -543,6 +593,18 @@ window.__ModuleLoader__.load({
       })
       const [shakeSq, setShakeSq] = React.useState(null)
       const [invalidSq, setInvalidSq] = React.useState(null)
+      const [analysisOpen, setAnalysisOpen] = React.useState(() => readPref(ANALYSIS_KEY, 'closed') === 'open')
+      const [analysisMs, setAnalysisMs] = React.useState(() => {
+        const value = Number(readPref(ANALYSIS_MS_KEY, '500'))
+        return ANALYSIS_LEVELS.includes(value) ? value : 500
+      })
+      const [arrowOn, setArrowOn] = React.useState(() => readPref(ARROW_KEY, 'off') === 'on')
+      const [analysis, setAnalysis] = React.useState(null)
+      const [analysisBusy, setAnalysisBusy] = React.useState(false)
+      const [analysisError, setAnalysisError] = React.useState('')
+      const [analysisTick, setAnalysisTick] = React.useState(0)
+      const [analysisMenu, setAnalysisMenu] = React.useState(false)
+      const analysisSeq = React.useRef(0)
 
       const timerRef = React.useRef(null)
       const toastTimer = React.useRef(null)
@@ -554,6 +616,8 @@ window.__ModuleLoader__.load({
 
       const humanSide = state ? state.humanSide : 'r'
       const flipped = humanSide === 'b'
+      // Derived early: the analysis effect needs it in its dependency list.
+      const engineMissing = !!(engineInfo && engineInfo.available === false)
 
       const showToast = React.useCallback((text) => {
         setToast(text)
@@ -586,6 +650,44 @@ window.__ModuleLoader__.load({
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [])
+
+      // Board evaluation for the position the player is looking at. Debounced,
+      // skipped while the engine is thinking (it would queue behind the reply),
+      // and older responses are dropped by sequence number.
+      const currentFen = state ? state.fen : null
+      React.useEffect(() => {
+        if (!currentFen || thinking || engineMissing) return undefined
+        const seq = analysisSeq.current + 1
+        analysisSeq.current = seq
+        setAnalysisBusy(true)
+        const timer = setTimeout(() => {
+          fetch(api('analyze') + '?ms=' + analysisMs)
+            .then((r) => r.json())
+            .then((body) => {
+              if (seq !== analysisSeq.current) return
+              if (!body.ok) {
+                setAnalysis(null)
+                setAnalysisError(body.error || '分析失败')
+                return
+              }
+              setAnalysis(body)
+              setAnalysisError('')
+            })
+            .catch(() => {
+              if (seq !== analysisSeq.current) return
+              setAnalysis(null)
+              setAnalysisError('分析不可用')
+            })
+            .finally(() => {
+              if (seq === analysisSeq.current) setAnalysisBusy(false)
+            })
+        }, 200)
+        return () => {
+          clearTimeout(timer)
+          analysisSeq.current += 1
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [currentFen, thinking, engineMissing, analysisMs, analysisTick])
 
       // Close the settings menu on an outside click or Escape.
       React.useEffect(() => {
@@ -787,6 +889,8 @@ window.__ModuleLoader__.load({
         side: state.side,
         invalid: invalidSq,
         shake: shakeSq,
+        arrow: arrowOn && analysis && analysis.bestMove ? analysis.bestMove : null,
+        arrowDim: selected !== null,
       })
 
       const sideName = state.side === 'r' ? '红方' : '黑方'
@@ -849,7 +953,6 @@ window.__ModuleLoader__.load({
           text,
         )
 
-      const engineMissing = !!(engineInfo && engineInfo.available === false)
       const copyEngineUrl = () => {
         try {
           if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -945,6 +1048,201 @@ window.__ModuleLoader__.load({
             ),
           )
         : null
+
+      // ---- analysis strip -------------------------------------------------
+      const A = theme.analysis
+      const cpValue = analysis && typeof analysis.redScore === 'number' ? analysis.redScore : 0
+      const scoreText = analysis
+        ? typeof analysis.mate === 'number'
+          ? (analysis.mate > 0 ? '杀 ' : '被杀 ') + Math.abs(analysis.mate)
+          : typeof analysis.redScore === 'number'
+            ? (analysis.redScore > 0 ? '+' : '') + (analysis.redScore / 100).toFixed(2)
+            : '—'
+        : analysisError
+          ? '不可用'
+          : '—'
+      const advantageText =
+        analysis && typeof analysis.mate === 'number'
+          ? analysis.mate > 0
+            ? '红胜势'
+            : '黑胜势'
+          : cpValue >= 400
+            ? '红胜势'
+            : cpValue >= 100
+              ? '红优'
+              : cpValue > -100
+                ? '均势'
+                : cpValue > -400
+                  ? '黑优'
+                  : '黑胜势'
+      const barHalf = 36
+      const barWidth = Math.min(barHalf, Math.abs(Math.tanh(cpValue / 300)) * barHalf)
+      const barX = cpValue >= 0 ? barHalf : barHalf - barWidth
+      const pvLine = analysis && analysis.pvText && analysis.pvText.length ? analysis.pvText.join(' · ') : ''
+      const metaText = analysisBusy
+        ? '分析中…'
+        : analysis
+          ? (analysis.depth ?? '?') + '层 · ' + ((analysis.elapsedMs ?? 0) / 1000).toFixed(1) + 's'
+          : analysisError
+            ? analysisError
+            : ''
+
+      const analysisChip = (value, label) =>
+        h(
+          'button',
+          {
+            key: value,
+            onClick: (event) => {
+              event.stopPropagation()
+              setAnalysisMs(value)
+              writePref(ANALYSIS_MS_KEY, String(value))
+            },
+            style: {
+              ...btnBase,
+              height: 20,
+              lineHeight: '18px',
+              padding: '0 8px',
+              fontSize: 10.5,
+              border: '1px solid ' + (analysisMs === value ? theme.btn.main : theme.btn.ghostBorder),
+              background: analysisMs === value ? theme.btn.main : 'transparent',
+              color: analysisMs === value ? theme.btn.mainText : theme.btn.ghost,
+            },
+          },
+          label,
+        )
+
+      const analysisMenuEl = analysisMenu
+        ? h(
+            'div',
+            {
+              onClick: (event) => event.stopPropagation(),
+              style: {
+                position: 'absolute',
+                right: 0,
+                bottom: 24,
+                zIndex: 15,
+                minWidth: 196,
+                padding: '6px 8px',
+                borderRadius: 9,
+                background: P.bg,
+                border: '1px solid ' + P.border,
+                boxShadow: '0 8px 22px rgba(20,18,12,.18)',
+                color: P.ink,
+              },
+            },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 } },
+              h('span', { style: { fontSize: 10.5, color: P.sub, width: 30 } }, '深度'),
+              ANALYSIS_LEVELS.map((value) => analysisChip(value, value === 300 ? '快' : value === 500 ? '标准' : '深')),
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+              h('span', { style: { fontSize: 10.5, color: P.sub, width: 30 } }, '箭头'),
+              ['off', 'on'].map((value) =>
+                h(
+                  'button',
+                  {
+                    key: value,
+                    onClick: (event) => {
+                      event.stopPropagation()
+                      const next = value === 'on'
+                      setArrowOn(next)
+                      writePref(ARROW_KEY, value)
+                    },
+                    style: {
+                      ...btnBase,
+                      height: 20,
+                      lineHeight: '18px',
+                      padding: '0 8px',
+                      fontSize: 10.5,
+                      border: '1px solid ' + ((arrowOn ? 'on' : 'off') === value ? theme.btn.main : theme.btn.ghostBorder),
+                      background: (arrowOn ? 'on' : 'off') === value ? theme.btn.main : 'transparent',
+                      color: (arrowOn ? 'on' : 'off') === value ? theme.btn.mainText : theme.btn.ghost,
+                    },
+                  },
+                  value === 'on' ? '开' : '关',
+                ),
+              ),
+            ),
+          )
+        : null
+
+      const analysisBlock = engineMissing
+        ? null
+        : h(
+            'div',
+            { style: { position: 'relative', borderTop: '1px solid ' + P.rule, marginTop: 6, paddingTop: 4 } },
+            h(
+              'div',
+              {
+                onClick: () => {
+                  const next = !analysisOpen
+                  setAnalysisOpen(next)
+                  writePref(ANALYSIS_KEY, next ? 'open' : 'closed')
+                  if (!next) setAnalysisMenu(false)
+                },
+                style: { display: 'flex', alignItems: 'center', gap: 6, height: 20, cursor: 'pointer', fontSize: 11, color: P.sub },
+              },
+              h('span', { style: { width: 9, fontSize: 9 } }, analysisOpen ? '▾' : '▸'),
+              h('span', null, '分析'),
+              h('span', { style: { fontWeight: 600, color: P.ink, fontVariantNumeric: 'tabular-nums' } }, scoreText),
+              h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 10 } }, analysisOpen ? '' : metaText),
+              h(
+                'button',
+                {
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    setAnalysisMenu(!analysisMenu)
+                  },
+                  title: '分析设置',
+                  style: { ...btnBase, width: 20, height: 18, lineHeight: '16px', padding: 0, fontSize: 11, border: '1px solid ' + theme.btn.ghostBorder, background: 'transparent', color: P.sub },
+                },
+                '⚙',
+              ),
+              h(
+                'button',
+                {
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    setAnalysisTick((value) => value + 1)
+                  },
+                  title: '重新分析',
+                  style: { ...btnBase, width: 20, height: 18, lineHeight: '16px', padding: 0, fontSize: 11, border: '1px solid ' + theme.btn.ghostBorder, background: 'transparent', color: P.sub },
+                },
+                '⟳',
+              ),
+            ),
+            analysisOpen
+              ? h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 6, height: 22, fontSize: 10.5, color: A.muted } },
+                  h('span', { style: { width: 34, color: A.text } }, advantageText),
+                  h(
+                    'svg',
+                    { width: 72, height: 6, viewBox: '0 0 72 6', style: { flex: '0 0 auto' } },
+                    h('rect', { x: 0, y: 0, width: 72, height: 6, rx: 3, fill: A.track }),
+                    h('rect', { x: barX, y: 0, width: barWidth, height: 6, rx: 3, fill: cpValue >= 0 ? A.red : A.black }),
+                    h('rect', { x: 35.5, y: 0, width: 1, height: 6, fill: 'rgba(0,0,0,.16)' }),
+                  ),
+                  h('span', { style: { flex: 1 } }, metaText),
+                )
+              : null,
+            analysisOpen
+              ? h(
+                  'div',
+                  { style: { display: 'flex', gap: 6, height: 18, fontSize: 10.5, color: A.muted } },
+                  h('span', { style: { flex: '0 0 30px', color: A.muted } }, '推荐'),
+                  h(
+                    'span',
+                    { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: A.text } },
+                    pvLine || (analysisBusy ? '…' : '暂无可推荐着法'),
+                  ),
+                )
+              : null,
+            analysisMenuEl,
+          )
 
       const menu = menuOpen
         ? h(
@@ -1101,6 +1399,7 @@ window.__ModuleLoader__.load({
               )
             : null,
         ),
+        analysisBlock,
         h(
           'div',
           { style: { display: 'flex', alignItems: 'center', gap: 6, height: 26, marginTop: 8, color: P.sub } },

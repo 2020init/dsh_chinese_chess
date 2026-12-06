@@ -57,6 +57,53 @@ if (!body.available) {
   console.log('OK: engine resolved from the package resources/ directory')
 }
 
+/* ------------------------------------------------------- analysis route --- */
+
+async function call(path, query = '') {
+  const res2 = {
+    writeHead(status) {
+      this.status = status
+    },
+    end(text) {
+      this.body = text
+    },
+  }
+  const route = routes.get(path)
+  if (!route) throw new Error(`${path} route not registered`)
+  await route({ method: 'GET', headers: {}, url: path + query }, res2)
+  return JSON.parse(res2.body)
+}
+
+if (body.available) {
+  const analysis = await call('/xiangqi/api/analyze', '?ms=300')
+  const summary = {
+    ok: analysis.ok,
+    side: analysis.side,
+    redScore: analysis.redScore,
+    mate: analysis.mate,
+    depth: analysis.depth,
+    bestMove: analysis.bestMove,
+    pvText: analysis.pvText,
+    elapsedMs: analysis.elapsedMs,
+  }
+  console.log('analyze:', JSON.stringify(summary))
+
+  const problems = []
+  if (!analysis.ok) problems.push('route did not return ok')
+  if (analysis.side !== 'r') problems.push(`expected red to move, got ${analysis.side}`)
+  if (typeof analysis.redScore !== 'number' && analysis.mate === null) problems.push('no score and no mate')
+  if (!Array.isArray(analysis.pvText) || analysis.pvText.length === 0) problems.push('empty pvText')
+  if (analysis.pvText && analysis.pvText.some((t) => typeof t !== 'string' || t.includes('→'))) {
+    problems.push(`pvText contains a coordinate fallback: ${JSON.stringify(analysis.pvText)}`)
+  }
+  if (problems.length) {
+    console.error('FAIL: analyze —', problems.join('; '))
+    process.exitCode = 1
+  } else {
+    console.log(`OK: analyze returned ${analysis.pvText.length} notation moves`)
+  }
+}
+
 if (cleanup) cleanup()
 // the engine is a child process: give it a moment to die, then leave.
 setTimeout(() => process.exit(process.exitCode || 0), 300)

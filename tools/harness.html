@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -70,6 +70,11 @@
       view.invalid = 3 + 4 * 9
       view.inCheck = true
       view.targets = ['c6', 'g6', 'b5']
+    }
+    if (params.get('arrow')) {
+      // engine recommendation, e.g. ?arrow=h2e2
+      view.arrow = params.get('arrow')
+      view.arrowDim = params.get('dim') === '1'
     }
 
     const only = params.get('t')
