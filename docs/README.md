@@ -16,7 +16,7 @@
 | 文档 | 内容 | 状态 |
 |---|---|---|
 | [PRD-game.md](product/PRD-game.md) | 对局：棋盘、选边、悔棋、难度、音效、皮肤 | 已实现，维护中 |
-| [PRD-analysis.md](product/PRD-analysis.md) | 棋盘分析条、评分、推荐着法、中文记谱 | 设计中 |
+| [PRD-analysis.md](product/PRD-analysis.md) | 分析条：零剧透收起、评分、历史折线、推荐着法、中文记谱 | 已实现，维护中 |
 | [roadmap.md](product/roadmap.md) | 里程碑与当前进度 | 维护中 |
 
 ### 方案
@@ -28,7 +28,7 @@
 | [03-ui-language.md](design/03-ui-language.md) | 状态配色、绘制顺序、几何常量、皮肤 token |
 | [04-client-host-bridge.md](design/04-client-host-bridge.md) | DSH 插件如何注册路由与侧栏标签页 |
 | [05-notation.md](design/05-notation.md) | 中文记谱：纵线编号、前后子消歧、退化策略 |
-| [06-analysis-bar.md](design/06-analysis-bar.md) | 分析条：评分换算、PV 推演、触发时机、推荐箭头 |
+| [06-analysis-bar.md](design/06-analysis-bar.md) | 分析条：评分换算、历史折线、补算、PV 推演、推荐箭头 |
 | [07-client-modules.md](design/07-client-modules.md) | 客户端模块化：目录、依赖方向、构建 |
 
 ### 决策记录
@@ -40,6 +40,7 @@
 | [0003](decisions/0003-engine-not-vendored.md) | 引擎不随仓库分发 |
 | [0004](decisions/0004-gpl-3.0.md) | 插件采用 GPL-3.0 |
 | [0005](decisions/0005-esbuild-for-client-bundle.md) | 客户端产物用 esbuild 打包 |
+| [0006](decisions/0006-no-spoiler-eval-history.md) | 默认不剧透评分，改用历史折线看走势 |
 
 ## 约定
 

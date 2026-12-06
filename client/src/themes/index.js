@@ -27,7 +27,17 @@ export const THEMES = {
     piece: { fill: 'url(#xqPiece)', ring: 1.8, inner: 0.55, shadow: 'url(#xqShadow)', font: KAI, size: 17, weight: 700, hi: 0.38 },
     side: { red: '#a52a1e', black: '#26313c' },
     btn: { main: '#8a5a2b', mainText: '#fffdf7', ghost: '#6b5535', ghostBorder: '#d9c8a8' },
-    analysis: { text: '#4a3c2a', muted: '#8a7857', track: '#e6d8bf', red: '#b3261e', black: '#2b333d' },
+    analysis: {
+      text: '#4a3c2a',
+      muted: '#8a7857',
+      track: '#e6d8bf',
+      red: '#b3261e',
+      black: '#2b333d',
+      line: '#8c6d3f',
+      fillUp: 'rgba(179,38,30,.12)',
+      fillDown: 'rgba(43,51,61,.12)',
+      axis: 'rgba(74,60,42,.22)',
+    },
     defs: `<radialGradient id="xqSurface" cx="42%" cy="34%" r="80%">
         <stop offset="0" stop-color="#fdf1d5"/><stop offset=".58" stop-color="#f6e4bd"/><stop offset="1" stop-color="#e6cc9c"/></radialGradient>
       <radialGradient id="xqPiece" cx="36%" cy="30%" r="76%">
@@ -56,7 +66,17 @@ export const THEMES = {
     piece: { fill: '#ffffff', ring: 2, inner: 0, shadow: 'url(#xqShadow)', font: SANS, size: 16, weight: 600, hi: 0.55 },
     side: { red: '#dc2626', black: '#1f2937' },
     btn: { main: '#2563eb', mainText: '#ffffff', ghost: '#374151', ghostBorder: '#d7dde5' },
-    analysis: { text: '#111827', muted: '#6b7280', track: '#e5e7eb', red: '#dc2626', black: '#1f2937' },
+    analysis: {
+      text: '#111827',
+      muted: '#6b7280',
+      track: '#e5e7eb',
+      red: '#dc2626',
+      black: '#1f2937',
+      line: '#64748b',
+      fillUp: 'rgba(220,38,38,.10)',
+      fillDown: 'rgba(31,41,55,.10)',
+      axis: 'rgba(17,24,39,.18)',
+    },
     defs: `<filter id="xqShadow" x="-50%" y="-50%" width="200%" height="200%">
         <feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#0f172a" flood-opacity=".10"/></filter>`,
   },
@@ -80,7 +100,17 @@ export const THEMES = {
     piece: { fill: '#fffdf7', ring: 1.6, inner: 0.5, shadow: 'none', font: KAI, size: 17, weight: 700, hi: 0.4 },
     side: { red: '#9c2f22', black: '#2f2a24' },
     btn: { main: '#3f382e', mainText: '#fdfaf3', ghost: '#5c5346', ghostBorder: '#d5cbb5' },
-    analysis: { text: '#3f382e', muted: '#8b8271', track: '#e8e0cf', red: '#9c2f22', black: '#2f2a24' },
+    analysis: {
+      text: '#3f382e',
+      muted: '#8b8271',
+      track: '#e8e0cf',
+      red: '#9c2f22',
+      black: '#2f2a24',
+      line: '#7a6a52',
+      fillUp: 'rgba(156,47,34,.12)',
+      fillDown: 'rgba(47,42,36,.12)',
+      axis: 'rgba(63,56,46,.20)',
+    },
     defs: `<radialGradient id="xqSurface" cx="46%" cy="38%" r="82%">
         <stop offset="0" stop-color="#fefcf6"/><stop offset="1" stop-color="#f6efe0"/></radialGradient>
       <filter id="xqSoft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7"/></filter>`,

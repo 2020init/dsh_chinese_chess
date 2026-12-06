@@ -12,6 +12,8 @@ import { THEMES, THEME_ORDER, themeOf } from '../themes/index.js'
 import { parsePlacement } from '../game/position.js'
 import { svgBoard } from '../game/renderer.js'
 import { sound } from '../game/sound.js'
+import { EvalChart } from './EvalChart.js'
+import { evalKey, gapsOf, pointOf, plotValue, pruneTo, scoreText, seriesOf, toPoint, verdictText } from '../game/evals.js'
 import { CELL, CW, EXP, FILES, PAD, RANKS, fromUci, toUci } from '../game/geometry.js'
 import {
   ANALYSIS_KEY,
@@ -58,6 +60,13 @@ export default function Board() {
   const [analysisTick, setAnalysisTick] = React.useState(0)
   const [analysisMenu, setAnalysisMenu] = React.useState(false)
   const analysisSeq = React.useRef(0)
+  // Every scored position of this game, keyed by board+side (see game/evals.js).
+  // Recorded on each move regardless of whether the strip is open, so opening
+  // it never waits for a back-log.
+  const evalsRef = React.useRef(new Map())
+  const [evalSeq, bumpEvals] = React.useState(0)
+  const [backfill, setBackfill] = React.useState(null)
+  const backfillToken = React.useRef(0)
 
   const timerRef = React.useRef(null)
   const toastTimer = React.useRef(null)
@@ -125,6 +134,11 @@ export default function Board() {
           }
           setAnalysis(body)
           setAnalysisError('')
+          const point = toPoint(body)
+          if (point) {
+            evalsRef.current.set(evalKey(body.fen), point)
+            bumpEvals((value) => value + 1)
+          }
         })
         .catch(() => {
           if (seq !== analysisSeq.current) return
@@ -141,6 +155,55 @@ export default function Board() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentFen, thinking, engineMissing, analysisMs, analysisTick])
+
+  // The position list is the authority on which scores still belong to this
+  // game: undoing or starting over drops the tail, and the cache goes with it.
+  const plies = (state && state.plies) || []
+  React.useEffect(() => {
+    if (!plies.length) return
+    if (pruneTo(evalsRef.current, plies)) bumpEvals((value) => value + 1)
+  }, [currentFen])
+
+  const series = React.useMemo(() => seriesOf(plies, evalsRef.current), [plies, evalSeq])
+
+  // Back-fill. Normal play records every position as it happens, so gaps only
+  // exist after a page reload or a plugin upgrade. One request at a time: the
+  // engine is serial, and this must never delay the player's own moves.
+  React.useEffect(() => {
+    if (!analysisOpen || engineMissing || !plies.length) return undefined
+    // The last position is the one being played: the debounced analyser above
+    // owns it. Back-fill only looks at positions already left behind.
+    const gaps = gapsOf(plies.slice(0, -1), evalsRef.current)
+    if (!gaps.length) return undefined
+    const token = backfillToken.current + 1
+    backfillToken.current = token
+    let cancelled = false
+    setBackfill({ done: 0, total: gaps.length })
+    const run = async () => {
+      for (let index = 0; index < gaps.length; index += 1) {
+        if (cancelled || backfillToken.current !== token) return
+        try {
+          const response = await fetch(api('analyze') + '?ms=' + analysisMs + '&fen=' + encodeURIComponent(gaps[index].fen))
+          const body = await response.json()
+          const point = toPoint(body)
+          if (point) evalsRef.current.set(evalKey(body.fen), point)
+        } catch {
+          /* one bad position must not stall the rest */
+        }
+        if (cancelled || backfillToken.current !== token) return
+        setBackfill({ done: index + 1, total: gaps.length })
+        bumpEvals((value) => value + 1)
+      }
+      if (!cancelled && backfillToken.current === token) setBackfill(null)
+    }
+    run()
+    return () => {
+      cancelled = true
+      backfillToken.current += 1
+      setBackfill(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysisOpen, engineMissing, currentFen, analysisMs])
 
   // Close the settings menu on an outside click or Escape.
   React.useEffect(() => {
@@ -216,7 +279,13 @@ export default function Board() {
                   ? '杀 ' + info.score.value
                   : (info.score.value / 100).toFixed(2)
                 : '—'
-            setNote('对方 ' + info.move + ' · ' + (info.depth ?? '?') + ' 层 · 评分 ' + score + ' · ' + (info.elapsedMs ?? Date.now() - started) + 'ms')
+            // The reply's own evaluation is a score too: hide it unless the
+            // player asked for analysis by opening the strip.
+            setNote(
+              '对方 ' + info.move + ' · ' + (info.depth ?? '?') + ' 层' +
+                (analysisOpen ? ' · 评分 ' + score : '') +
+                ' · ' + (info.elapsedMs ?? Date.now() - started) + 'ms',
+            )
           })
           .catch((error) => {
             setThinking(false)
@@ -224,7 +293,7 @@ export default function Board() {
           })
       }, pause)
     },
-    [showToast],
+    [showToast, analysisOpen],
   )
 
   const startGame = (side) => {
@@ -503,34 +572,16 @@ export default function Board() {
     : null
 
   // ---- analysis strip -------------------------------------------------
+  // Collapsed = zero spoiler (see docs/decisions/0006-no-spoiler-eval-history.md).
+  // Nothing numeric reaches the screen until the player opens the strip.
   const A = theme.analysis
-  const cpValue = analysis && typeof analysis.redScore === 'number' ? analysis.redScore : 0
-  const scoreText = analysis
-    ? typeof analysis.mate === 'number'
-      ? (analysis.mate > 0 ? '杀 ' : '被杀 ') + Math.abs(analysis.mate)
-      : typeof analysis.redScore === 'number'
-        ? (analysis.redScore > 0 ? '+' : '') + (analysis.redScore / 100).toFixed(2)
-        : '—'
-    : analysisError
-      ? '不可用'
-      : '—'
-  const advantageText =
-    analysis && typeof analysis.mate === 'number'
-      ? analysis.mate > 0
-        ? '红胜势'
-        : '黑胜势'
-      : cpValue >= 400
-        ? '红胜势'
-        : cpValue >= 100
-          ? '红优'
-          : cpValue > -100
-            ? '均势'
-            : cpValue > -400
-              ? '黑优'
-              : '黑胜势'
+  const point = pointOf(analysis)
+  const barCp = point ? plotValue(point) : 0
+  const scoreLabel = analysis && !point ? (analysisBusy ? '…' : '—') : scoreText(point)
+  const currentText = analysisError ? '不可用' : scoreLabel
   const barHalf = 36
-  const barWidth = Math.min(barHalf, Math.abs(Math.tanh(cpValue / 300)) * barHalf)
-  const barX = cpValue >= 0 ? barHalf : barHalf - barWidth
+  const barWidth = Math.min(barHalf, Math.abs(Math.tanh(barCp / 300)) * barHalf)
+  const barX = barCp >= 0 ? barHalf : barHalf - barWidth
   const pvLine = analysis && analysis.pvText && analysis.pvText.length ? analysis.pvText.join(' · ') : ''
   const metaText = analysisBusy
     ? '分析中…'
@@ -539,6 +590,7 @@ export default function Board() {
       : analysisError
         ? analysisError
         : ''
+  const tailText = backfill ? '补算 ' + backfill.done + '/' + backfill.total : metaText
 
   const analysisChip = (value, label) =>
     h(
@@ -640,8 +692,10 @@ export default function Board() {
           },
           h('span', { style: { width: 9, fontSize: 9 } }, analysisOpen ? '▾' : '▸'),
           h('span', null, '分析'),
-          h('span', { style: { fontWeight: 600, color: P.ink, fontVariantNumeric: 'tabular-nums' } }, scoreText),
-          h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 10 } }, analysisOpen ? '' : metaText),
+          analysisOpen
+            ? h('span', { style: { fontWeight: 600, color: P.ink, fontVariantNumeric: 'tabular-nums' } }, currentText)
+            : null,
+          h('span', { style: { flex: 1 } }),
           h(
             'button',
             {
@@ -654,33 +708,38 @@ export default function Board() {
             },
             '⚙',
           ),
-          h(
-            'button',
-            {
-              onClick: (event) => {
-                event.stopPropagation()
-                setAnalysisTick((value) => value + 1)
-              },
-              title: '重新分析',
-              style: { ...btnBase, width: 20, height: 18, lineHeight: '16px', padding: 0, fontSize: 11, border: '1px solid ' + theme.btn.ghostBorder, background: 'transparent', color: P.sub },
-            },
-            '⟳',
-          ),
+          analysisOpen
+            ? h(
+                'button',
+                {
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    setAnalysisTick((value) => value + 1)
+                  },
+                  title: '重新分析',
+                  style: { ...btnBase, width: 20, height: 18, lineHeight: '16px', padding: 0, fontSize: 11, border: '1px solid ' + theme.btn.ghostBorder, background: 'transparent', color: P.sub },
+                },
+                '⟳',
+              )
+            : null,
         ),
         analysisOpen
           ? h(
               'div',
               { style: { display: 'flex', alignItems: 'center', gap: 6, height: 22, fontSize: 10.5, color: A.muted } },
-              h('span', { style: { width: 34, color: A.text } }, advantageText),
+              h('span', { style: { width: 34, color: A.text } }, verdictText(point)),
               h(
                 'svg',
                 { width: 72, height: 6, viewBox: '0 0 72 6', style: { flex: '0 0 auto' } },
                 h('rect', { x: 0, y: 0, width: 72, height: 6, rx: 3, fill: A.track }),
-                h('rect', { x: barX, y: 0, width: barWidth, height: 6, rx: 3, fill: cpValue >= 0 ? A.red : A.black }),
+                h('rect', { x: barX, y: 0, width: barWidth, height: 6, rx: 3, fill: barCp >= 0 ? A.red : A.black }),
                 h('rect', { x: 35.5, y: 0, width: 1, height: 6, fill: 'rgba(0,0,0,.16)' }),
               ),
-              h('span', { style: { flex: 1 } }, metaText),
+              h('span', { style: { flex: 1, textAlign: 'right' } }, tailText),
             )
+          : null,
+        analysisOpen
+          ? h('div', { style: { height: 44, margin: '2px 0 0' } }, h(EvalChart, { series, theme }))
           : null,
         analysisOpen
           ? h(
@@ -756,7 +815,7 @@ export default function Board() {
 
   return h(
     'div',
-    { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, padding: '11px 12px 9px', fontSize: 12, color: P.ink } },
+    { style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, overflowY: 'auto', padding: '11px 12px 9px', fontSize: 12, color: P.ink } },
     h('style', null, `
       @keyframes xq-shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
       @keyframes xq-pulse { 0%,100%{opacity:.45} 50%{opacity:1} }

@@ -31,7 +31,7 @@
   "scripts": {
     "build": "node scripts/build-client.mjs",
     "check:client": "node scripts/build-client.mjs --check",
-    "test": "node test/perft.mjs && node test/notation.mjs && node test/renderer.mjs",
+    "test": "node test/perft.mjs && node test/notation.mjs && node test/renderer.mjs && node test/evals.mjs && node test/chart.mjs",
     "check:docs": "node scripts/check-docs.mjs"
   },
   "dsh": {

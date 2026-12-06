@@ -79,6 +79,11 @@ function snapshot() {
     reason: current.reason,
     legalCount: current.moves ?? 0,
     lastMove,
+    // Every position this game has passed through, oldest first (length = ply + 1),
+    // with the Chinese name of the move that produced it. The Client has no rules,
+    // so this is the only way it can line evaluations up with move numbers.
+    // See docs/design/06-analysis-bar.md §1.
+    plies: [{ fen: START_FEN, text: '' }, ...history.map((entry) => ({ fen: entry.fen, text: entry.text }))],
     mode,
     difficulty,
     humanSide: game.humanSide,
@@ -172,8 +177,10 @@ function applyMove(from, to) {
   const move = legalMoves(game.state).find((m) => m.from === from && m.to === to)
   if (!move) return null
   const piece = game.state.board[from]
+  // Notation must be read from the position *before* the move is made.
+  const text = moveToChinese(game.state.board, game.state.side, from, to).text
   makeMove(game.state, move)
-  game.history.push({ move, piece, captured: move.capture })
+  game.history.push({ move, piece, captured: move.capture, fen: toFen(game.state), text })
   game.lastMove = { from: sqToUci(from), to: sqToUci(to), captured: !!move.capture }
   return move
 }
@@ -303,14 +310,24 @@ export function apply(ctx, config) {
     })
   })
 
-  // Board evaluation for the *current* position (not the engine's own reply).
-  // Read-only: never mutates the game. See docs/design/06-analysis-bar.md.
+  // Board evaluation for one position. Read-only: never mutates the game.
+  // `?fen=` evaluates an arbitrary position (used to back-fill the evaluation
+  // history); without it the current game position is evaluated.
+  // See docs/design/06-analysis-bar.md.
   register(ctx, '/xiangqi/api/analyze', async (req, res, url) => {
     const requested = Number(url.searchParams.get('ms'))
     const movetimeMs = ANALYSIS_MS.includes(requested) ? requested : 500
+    const asked = url.searchParams.get('fen')
+    let subject
+    try {
+      subject = asked ? parseFen(asked) : game.state
+    } catch {
+      json(req, res, 400, { ok: false, error: 'bad fen' })
+      return
+    }
     const instance = await getEngine()
-    const fen = toFen(game.state)
-    const side = game.state.side
+    const fen = toFen(subject)
+    const side = subject.side
     // Full strength on purpose: analysis must not inherit the game difficulty.
     const result = await instance.search(fen, { skill: 20, movetimeMs })
 

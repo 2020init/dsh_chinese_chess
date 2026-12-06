@@ -104,6 +104,42 @@ if (body.available) {
   }
 }
 
+/* ------------------------------------------- evaluation history + ?fen --- */
+
+if (body.available) {
+  const history = await call('/xiangqi/api/state')
+  const plies = (history.state && history.state.plies) || []
+  const blocked = []
+  if (!Array.isArray(plies)) blocked.push('state.plies is not an array')
+  else {
+    if (plies.length !== history.state.ply + 1) blocked.push(`plies ${plies.length} != ply+1 ${history.state.ply + 1}`)
+    if (plies[0] && typeof plies[0].fen !== 'string') blocked.push('plies[0].fen is not a string')
+    if (plies[0] && plies[0].text !== '') blocked.push('the opening position must not carry a move name')
+  }
+  if (blocked.length) {
+    console.error('FAIL: plies —', blocked.join('; '))
+    process.exitCode = 1
+  } else {
+    console.log(`OK: state carries ${plies.length} position(s)`)
+  }
+
+  // `?fen=` evaluates any position and must leave the game alone.
+  const probeFen = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 0 1'
+  const probe = await call('/xiangqi/api/analyze', '?ms=300&fen=' + encodeURIComponent(probeFen))
+  const after = await call('/xiangqi/api/state')
+  const alt = []
+  if (!probe.ok) alt.push('probe did not return ok')
+  if (probe.side !== 'b') alt.push(`probe side ${probe.side}, expected b`)
+  if (probe.fen !== probeFen) alt.push('probe did not echo the requested position')
+  if (after.state.fen !== history.state.fen) alt.push('analysis mutated the game position')
+  if (alt.length) {
+    console.error('FAIL: analyze?fen —', alt.join('; '))
+    process.exitCode = 1
+  } else {
+    console.log('OK: analyze?fen is read-only')
+  }
+}
+
 if (cleanup) cleanup()
 // the engine is a child process: give it a moment to die, then leave.
 setTimeout(() => process.exit(process.exitCode || 0), 300)

@@ -21,5 +21,9 @@ jobs:
         run: node test/notation.mjs
       - name: renderer layering
         run: node test/renderer.mjs
+      - name: evaluation history
+        run: node test/evals.mjs
+      - name: evaluation chart
+        run: node test/chart.mjs
       - name: docs have no machine-local paths or secrets
         run: node scripts/check-docs.mjs

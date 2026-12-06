@@ -336,7 +336,17 @@
       piece: { fill: "url(#xqPiece)", ring: 1.8, inner: 0.55, shadow: "url(#xqShadow)", font: KAI, size: 17, weight: 700, hi: 0.38 },
       side: { red: "#a52a1e", black: "#26313c" },
       btn: { main: "#8a5a2b", mainText: "#fffdf7", ghost: "#6b5535", ghostBorder: "#d9c8a8" },
-      analysis: { text: "#4a3c2a", muted: "#8a7857", track: "#e6d8bf", red: "#b3261e", black: "#2b333d" },
+      analysis: {
+        text: "#4a3c2a",
+        muted: "#8a7857",
+        track: "#e6d8bf",
+        red: "#b3261e",
+        black: "#2b333d",
+        line: "#8c6d3f",
+        fillUp: "rgba(179,38,30,.12)",
+        fillDown: "rgba(43,51,61,.12)",
+        axis: "rgba(74,60,42,.22)"
+      },
       defs: `<radialGradient id="xqSurface" cx="42%" cy="34%" r="80%">
         <stop offset="0" stop-color="#fdf1d5"/><stop offset=".58" stop-color="#f6e4bd"/><stop offset="1" stop-color="#e6cc9c"/></radialGradient>
       <radialGradient id="xqPiece" cx="36%" cy="30%" r="76%">
@@ -365,7 +375,17 @@
       piece: { fill: "#ffffff", ring: 2, inner: 0, shadow: "url(#xqShadow)", font: SANS, size: 16, weight: 600, hi: 0.55 },
       side: { red: "#dc2626", black: "#1f2937" },
       btn: { main: "#2563eb", mainText: "#ffffff", ghost: "#374151", ghostBorder: "#d7dde5" },
-      analysis: { text: "#111827", muted: "#6b7280", track: "#e5e7eb", red: "#dc2626", black: "#1f2937" },
+      analysis: {
+        text: "#111827",
+        muted: "#6b7280",
+        track: "#e5e7eb",
+        red: "#dc2626",
+        black: "#1f2937",
+        line: "#64748b",
+        fillUp: "rgba(220,38,38,.10)",
+        fillDown: "rgba(31,41,55,.10)",
+        axis: "rgba(17,24,39,.18)"
+      },
       defs: `<filter id="xqShadow" x="-50%" y="-50%" width="200%" height="200%">
         <feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#0f172a" flood-opacity=".10"/></filter>`
     },
@@ -389,7 +409,17 @@
       piece: { fill: "#fffdf7", ring: 1.6, inner: 0.5, shadow: "none", font: KAI, size: 17, weight: 700, hi: 0.4 },
       side: { red: "#9c2f22", black: "#2f2a24" },
       btn: { main: "#3f382e", mainText: "#fdfaf3", ghost: "#5c5346", ghostBorder: "#d5cbb5" },
-      analysis: { text: "#3f382e", muted: "#8b8271", track: "#e8e0cf", red: "#9c2f22", black: "#2f2a24" },
+      analysis: {
+        text: "#3f382e",
+        muted: "#8b8271",
+        track: "#e8e0cf",
+        red: "#9c2f22",
+        black: "#2f2a24",
+        line: "#7a6a52",
+        fillUp: "rgba(156,47,34,.12)",
+        fillDown: "rgba(47,42,36,.12)",
+        axis: "rgba(63,56,46,.20)"
+      },
       defs: `<radialGradient id="xqSurface" cx="46%" cy="38%" r="82%">
         <stop offset="0" stop-color="#fefcf6"/><stop offset="1" stop-color="#f6efe0"/></radialGradient>
       <filter id="xqSoft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7"/></filter>`
@@ -537,6 +567,190 @@
     }
   };
 
+  // client/src/game/evals.js
+  var MATE_CP = 2e3;
+  var evalKey = (fen) => String(fen || "").split(" ").slice(0, 4).join(" ");
+  var toPoint = (body) => {
+    if (!body || !body.ok) return null;
+    const mate = typeof body.mate === "number" ? body.mate : null;
+    const cp = typeof body.redScore === "number" ? body.redScore : null;
+    if (mate === null && cp === null) return null;
+    return { cp, mate, depth: typeof body.depth === "number" ? body.depth : null };
+  };
+  var pointOf = (analysis) => {
+    if (!analysis) return null;
+    const mate = typeof analysis.mate === "number" ? analysis.mate : null;
+    const cp = typeof analysis.redScore === "number" ? analysis.redScore : null;
+    if (mate === null && cp === null) return null;
+    return { cp, mate, depth: typeof analysis.depth === "number" ? analysis.depth : null };
+  };
+  var plotValue = (point) => {
+    if (!point) return 0;
+    if (point.mate !== null) return point.mate > 0 ? MATE_CP : -MATE_CP;
+    return point.cp || 0;
+  };
+  var yOf = (point) => Math.tanh(plotValue(point) / 300);
+  var scoreText = (point) => {
+    if (!point) return "\u2014";
+    if (point.mate !== null) return (point.mate > 0 ? "\u6740 " : "\u88AB\u6740 ") + Math.abs(point.mate);
+    return (point.cp > 0 ? "+" : "") + (point.cp / 100).toFixed(2);
+  };
+  var verdictText = (point) => {
+    if (!point) return "\u5747\u52BF";
+    if (point.mate !== null) return point.mate > 0 ? "\u7EA2\u80DC\u52BF" : "\u9ED1\u80DC\u52BF";
+    const cp = point.cp || 0;
+    if (cp >= 400) return "\u7EA2\u80DC\u52BF";
+    if (cp >= 100) return "\u7EA2\u4F18";
+    if (cp > -100) return "\u5747\u52BF";
+    if (cp > -400) return "\u9ED1\u4F18";
+    return "\u9ED1\u80DC\u52BF";
+  };
+  var seriesOf = (plies, evals) => (plies || []).map((ply) => ({
+    text: ply && ply.text || "",
+    point: evals.get(evalKey(ply && ply.fen)) || null
+  }));
+  var gapsOf = (plies, evals, cap = 80) => {
+    const out = [];
+    for (let index = 0; index < (plies || []).length; index += 1) {
+      if (out.length >= cap) break;
+      const ply = plies[index];
+      if (ply && ply.fen && !evals.has(evalKey(ply.fen))) out.push({ index, fen: ply.fen });
+    }
+    return out;
+  };
+  var pruneTo = (evals, plies) => {
+    const live = new Set((plies || []).map((ply) => evalKey(ply && ply.fen)));
+    let removed = 0;
+    for (const key of Array.from(evals.keys())) {
+      if (!live.has(key)) {
+        evals.delete(key);
+        removed += 1;
+      }
+    }
+    return removed;
+  };
+  var layout = (series, width, height, maxDots = 120) => {
+    const list = series || [];
+    const count = list.length;
+    if (!count) return { dots: [], segments: [] };
+    const stride = count > maxDots ? Math.ceil(count / maxDots) : 1;
+    const mid = height / 2;
+    const span = Math.max(0, mid - 3);
+    const step = count > 1 ? width / (count - 1) : 0;
+    const dots = [];
+    let pendingGap = false;
+    for (let index = 0; index < count; index += 1) {
+      const entry = list[index];
+      if (!entry || !entry.point) {
+        if (dots.length) pendingGap = true;
+        continue;
+      }
+      if (index % stride !== 0 && index !== count - 1) continue;
+      dots.push({
+        index,
+        x: count > 1 ? index * step : width / 2,
+        y: mid - yOf(entry.point) * span,
+        text: entry.text,
+        point: entry.point,
+        breakBefore: pendingGap
+      });
+      pendingGap = false;
+    }
+    const segments = [];
+    let run = [];
+    for (const dot of dots) {
+      if (dot.breakBefore && run.length) {
+        segments.push(run);
+        run = [];
+      }
+      run.push(dot);
+    }
+    if (run.length) segments.push(run);
+    return { dots, segments };
+  };
+  var moveLabel = (index) => index === 0 ? "\u5F00\u5C40" : "\u7B2C " + Math.ceil(index / 2) + " \u624B";
+
+  // client/src/ui/EvalChart.js
+  var W2 = 240;
+  var HEIGHT = 44;
+  var pathOf = (seg) => seg.map((dot, index) => (index ? "L" : "M") + dot.x.toFixed(1) + " " + dot.y.toFixed(1)).join(" ");
+  var areaOf = (seg, mid) => {
+    const first = seg[0];
+    const last = seg[seg.length - 1];
+    return "M" + first.x.toFixed(1) + " " + mid + " " + seg.map((dot) => "L" + dot.x.toFixed(1) + " " + dot.y.toFixed(1)).join(" ") + " L" + last.x.toFixed(1) + " " + mid + " Z";
+  };
+  function EvalChart({ series, theme }) {
+    const A = theme.analysis;
+    const mid = HEIGHT / 2;
+    const { dots, segments } = layout(series, W2, HEIGHT);
+    const areas = segments.filter((seg) => seg.length > 1).map((seg) => areaOf(seg, mid));
+    const current = series && series.length ? series.length - 1 : -1;
+    const clipped = (id, fill) => h(
+      "g",
+      { clipPath: "url(#" + id + ")" },
+      areas.map((d, index) => h("path", { key: "area" + index, d, fill, stroke: "none" }))
+    );
+    return h(
+      "svg",
+      {
+        width: "100%",
+        height: HEIGHT,
+        viewBox: "0 0 " + W2 + " " + HEIGHT,
+        preserveAspectRatio: "none",
+        role: "img",
+        "aria-label": "\u8BC4\u5206\u5386\u53F2",
+        style: { display: "block", flex: "0 0 auto" }
+      },
+      h(
+        "defs",
+        null,
+        h("clipPath", { id: "xqEvalTop" }, h("rect", { x: 0, y: 0, width: W2, height: mid })),
+        h("clipPath", { id: "xqEvalBottom" }, h("rect", { x: 0, y: mid, width: W2, height: HEIGHT - mid }))
+      ),
+      h("line", {
+        x1: 0,
+        y1: mid,
+        x2: W2,
+        y2: mid,
+        stroke: A.axis,
+        strokeWidth: 1,
+        strokeDasharray: "3 3",
+        vectorEffect: "non-scaling-stroke"
+      }),
+      clipped("xqEvalTop", A.fillUp),
+      clipped("xqEvalBottom", A.fillDown),
+      segments.map(
+        (seg, index) => h("path", {
+          key: "line" + index,
+          d: pathOf(seg),
+          fill: "none",
+          stroke: A.line,
+          strokeWidth: 1.4,
+          strokeLinejoin: "round",
+          strokeLinecap: "round",
+          vectorEffect: "non-scaling-stroke"
+        })
+      ),
+      dots.map((dot) => {
+        const live = dot.index === current;
+        return h(
+          "circle",
+          {
+            key: "dot" + dot.index,
+            cx: dot.x.toFixed(1),
+            cy: dot.y.toFixed(1),
+            r: live ? 2.8 : 1.7,
+            fill: live ? A.red : A.line,
+            stroke: live ? A.line : "none",
+            strokeWidth: live ? 1 : 0,
+            vectorEffect: "non-scaling-stroke"
+          },
+          h("title", null, moveLabel(dot.index) + (dot.text ? " " + dot.text : "") + " \xB7 " + scoreText(dot.point))
+        );
+      })
+    );
+  }
+
   // client/src/ui/BoardPanel.js
   function Board() {
     const [state, setState] = useGameState();
@@ -570,6 +784,10 @@
     const [analysisTick, setAnalysisTick] = React.useState(0);
     const [analysisMenu, setAnalysisMenu] = React.useState(false);
     const analysisSeq = React.useRef(0);
+    const evalsRef = React.useRef(/* @__PURE__ */ new Map());
+    const [evalSeq, bumpEvals] = React.useState(0);
+    const [backfill, setBackfill] = React.useState(null);
+    const backfillToken = React.useRef(0);
     const timerRef = React.useRef(null);
     const toastTimer = React.useRef(null);
     const markTimer = React.useRef(null);
@@ -618,6 +836,11 @@
           }
           setAnalysis(body);
           setAnalysisError("");
+          const point2 = toPoint(body);
+          if (point2) {
+            evalsRef.current.set(evalKey(body.fen), point2);
+            bumpEvals((value) => value + 1);
+          }
         }).catch(() => {
           if (seq !== analysisSeq.current) return;
           setAnalysis(null);
@@ -631,6 +854,43 @@
         analysisSeq.current += 1;
       };
     }, [currentFen, thinking, engineMissing, analysisMs, analysisTick]);
+    const plies = state && state.plies || [];
+    React.useEffect(() => {
+      if (!plies.length) return;
+      if (pruneTo(evalsRef.current, plies)) bumpEvals((value) => value + 1);
+    }, [currentFen]);
+    const series = React.useMemo(() => seriesOf(plies, evalsRef.current), [plies, evalSeq]);
+    React.useEffect(() => {
+      if (!analysisOpen || engineMissing || !plies.length) return void 0;
+      const gaps = gapsOf(plies.slice(0, -1), evalsRef.current);
+      if (!gaps.length) return void 0;
+      const token = backfillToken.current + 1;
+      backfillToken.current = token;
+      let cancelled = false;
+      setBackfill({ done: 0, total: gaps.length });
+      const run = async () => {
+        for (let index = 0; index < gaps.length; index += 1) {
+          if (cancelled || backfillToken.current !== token) return;
+          try {
+            const response = await fetch(api("analyze") + "?ms=" + analysisMs + "&fen=" + encodeURIComponent(gaps[index].fen));
+            const body = await response.json();
+            const point2 = toPoint(body);
+            if (point2) evalsRef.current.set(evalKey(body.fen), point2);
+          } catch {
+          }
+          if (cancelled || backfillToken.current !== token) return;
+          setBackfill({ done: index + 1, total: gaps.length });
+          bumpEvals((value) => value + 1);
+        }
+        if (!cancelled && backfillToken.current === token) setBackfill(null);
+      };
+      run();
+      return () => {
+        cancelled = true;
+        backfillToken.current += 1;
+        setBackfill(null);
+      };
+    }, [analysisOpen, engineMissing, currentFen, analysisMs]);
     React.useEffect(() => {
       if (!menuOpen) return void 0;
       const onDown = (event) => {
@@ -686,14 +946,16 @@
             if (body.state.inCheck) setTimeout(() => sound.play("check"), 160);
             const info = body.engine || {};
             const score = info.score && typeof info.score.value === "number" ? info.score.type === "mate" ? "\u6740 " + info.score.value : (info.score.value / 100).toFixed(2) : "\u2014";
-            setNote("\u5BF9\u65B9 " + info.move + " \xB7 " + (info.depth ?? "?") + " \u5C42 \xB7 \u8BC4\u5206 " + score + " \xB7 " + (info.elapsedMs ?? Date.now() - started) + "ms");
+            setNote(
+              "\u5BF9\u65B9 " + info.move + " \xB7 " + (info.depth ?? "?") + " \u5C42" + (analysisOpen ? " \xB7 \u8BC4\u5206 " + score : "") + " \xB7 " + (info.elapsedMs ?? Date.now() - started) + "ms"
+            );
           }).catch((error) => {
             setThinking(false);
             showToast("\u5F15\u64CE\u8BF7\u6C42\u5931\u8D25\uFF1A" + String(error && error.message || error));
           });
         }, pause);
       },
-      [showToast]
+      [showToast, analysisOpen]
     );
     const startGame = (side) => {
       post("new", { side }).then((body) => {
@@ -936,14 +1198,16 @@
       )
     ) : null;
     const A = theme.analysis;
-    const cpValue = analysis && typeof analysis.redScore === "number" ? analysis.redScore : 0;
-    const scoreText = analysis ? typeof analysis.mate === "number" ? (analysis.mate > 0 ? "\u6740 " : "\u88AB\u6740 ") + Math.abs(analysis.mate) : typeof analysis.redScore === "number" ? (analysis.redScore > 0 ? "+" : "") + (analysis.redScore / 100).toFixed(2) : "\u2014" : analysisError ? "\u4E0D\u53EF\u7528" : "\u2014";
-    const advantageText = analysis && typeof analysis.mate === "number" ? analysis.mate > 0 ? "\u7EA2\u80DC\u52BF" : "\u9ED1\u80DC\u52BF" : cpValue >= 400 ? "\u7EA2\u80DC\u52BF" : cpValue >= 100 ? "\u7EA2\u4F18" : cpValue > -100 ? "\u5747\u52BF" : cpValue > -400 ? "\u9ED1\u4F18" : "\u9ED1\u80DC\u52BF";
+    const point = pointOf(analysis);
+    const barCp = point ? plotValue(point) : 0;
+    const scoreLabel = analysis && !point ? analysisBusy ? "\u2026" : "\u2014" : scoreText(point);
+    const currentText = analysisError ? "\u4E0D\u53EF\u7528" : scoreLabel;
     const barHalf = 36;
-    const barWidth = Math.min(barHalf, Math.abs(Math.tanh(cpValue / 300)) * barHalf);
-    const barX = cpValue >= 0 ? barHalf : barHalf - barWidth;
+    const barWidth = Math.min(barHalf, Math.abs(Math.tanh(barCp / 300)) * barHalf);
+    const barX = barCp >= 0 ? barHalf : barHalf - barWidth;
     const pvLine = analysis && analysis.pvText && analysis.pvText.length ? analysis.pvText.join(" \xB7 ") : "";
     const metaText = analysisBusy ? "\u5206\u6790\u4E2D\u2026" : analysis ? (analysis.depth ?? "?") + "\u5C42 \xB7 " + ((analysis.elapsedMs ?? 0) / 1e3).toFixed(1) + "s" : analysisError ? analysisError : "";
+    const tailText = backfill ? "\u8865\u7B97 " + backfill.done + "/" + backfill.total : metaText;
     const analysisChip = (value, label) => h(
       "button",
       {
@@ -1037,8 +1301,8 @@
         },
         h("span", { style: { width: 9, fontSize: 9 } }, analysisOpen ? "\u25BE" : "\u25B8"),
         h("span", null, "\u5206\u6790"),
-        h("span", { style: { fontWeight: 600, color: P.ink, fontVariantNumeric: "tabular-nums" } }, scoreText),
-        h("span", { style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10 } }, analysisOpen ? "" : metaText),
+        analysisOpen ? h("span", { style: { fontWeight: 600, color: P.ink, fontVariantNumeric: "tabular-nums" } }, currentText) : null,
+        h("span", { style: { flex: 1 } }),
         h(
           "button",
           {
@@ -1051,7 +1315,7 @@
           },
           "\u2699"
         ),
-        h(
+        analysisOpen ? h(
           "button",
           {
             onClick: (event) => {
@@ -1062,21 +1326,22 @@
             style: { ...btnBase, width: 20, height: 18, lineHeight: "16px", padding: 0, fontSize: 11, border: "1px solid " + theme.btn.ghostBorder, background: "transparent", color: P.sub }
           },
           "\u27F3"
-        )
+        ) : null
       ),
       analysisOpen ? h(
         "div",
         { style: { display: "flex", alignItems: "center", gap: 6, height: 22, fontSize: 10.5, color: A.muted } },
-        h("span", { style: { width: 34, color: A.text } }, advantageText),
+        h("span", { style: { width: 34, color: A.text } }, verdictText(point)),
         h(
           "svg",
           { width: 72, height: 6, viewBox: "0 0 72 6", style: { flex: "0 0 auto" } },
           h("rect", { x: 0, y: 0, width: 72, height: 6, rx: 3, fill: A.track }),
-          h("rect", { x: barX, y: 0, width: barWidth, height: 6, rx: 3, fill: cpValue >= 0 ? A.red : A.black }),
+          h("rect", { x: barX, y: 0, width: barWidth, height: 6, rx: 3, fill: barCp >= 0 ? A.red : A.black }),
           h("rect", { x: 35.5, y: 0, width: 1, height: 6, fill: "rgba(0,0,0,.16)" })
         ),
-        h("span", { style: { flex: 1 } }, metaText)
+        h("span", { style: { flex: 1, textAlign: "right" } }, tailText)
       ) : null,
+      analysisOpen ? h("div", { style: { height: 44, margin: "2px 0 0" } }, h(EvalChart, { series, theme })) : null,
       analysisOpen ? h(
         "div",
         { style: { display: "flex", gap: 6, height: 18, fontSize: 10.5, color: A.muted } },
@@ -1140,7 +1405,7 @@
     ) : null;
     return h(
       "div",
-      { style: { display: "flex", flexDirection: "column", height: "100%", minHeight: 0, padding: "11px 12px 9px", fontSize: 12, color: P.ink } },
+      { style: { display: "flex", flexDirection: "column", height: "100%", minHeight: 0, overflowY: "auto", padding: "11px 12px 9px", fontSize: 12, color: P.ink } },
       h("style", null, `
       @keyframes xq-shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
       @keyframes xq-pulse { 0%,100%{opacity:.45} 50%{opacity:1} }
