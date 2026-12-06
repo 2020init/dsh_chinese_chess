@@ -29,6 +29,7 @@
 | [04-client-host-bridge.md](design/04-client-host-bridge.md) | DSH 插件如何注册路由与侧栏标签页 |
 | [05-notation.md](design/05-notation.md) | 中文记谱：纵线编号、前后子消歧、退化策略 |
 | [06-analysis-bar.md](design/06-analysis-bar.md) | 分析条：评分换算、PV 推演、触发时机、推荐箭头 |
+| [07-client-modules.md](design/07-client-modules.md) | 客户端模块化：目录、依赖方向、构建 |
 
 ### 决策记录
 
@@ -38,6 +39,7 @@
 | [0002](decisions/0002-svg-as-string.md) | 棋盘 SVG 以字符串渲染 |
 | [0003](decisions/0003-engine-not-vendored.md) | 引擎不随仓库分发 |
 | [0004](decisions/0004-gpl-3.0.md) | 插件采用 GPL-3.0 |
+| [0005](decisions/0005-own-client-bundler.md) | 自研零依赖客户端打包器 |
 
 ## 约定
 

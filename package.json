@@ -15,6 +15,12 @@
     "./client": "./client.js"
   },
   "files": ["index.js", "client.js", "cordis.patch.yml", "lib", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "check:client": "node scripts/build-client.mjs --check",
+    "test": "node test/perft.mjs && node test/notation.mjs && node test/renderer.mjs",
+    "check:docs": "node scripts/check-docs.mjs"
+  },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

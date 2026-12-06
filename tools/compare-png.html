@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>compare</title>
+<body style="font:14px monospace">
+<div id="out">loading…</div>
+<script>
+  const params = new URL(location.href).searchParams
+  const a = params.get('a')
+  const b = params.get('b')
+  async function load(src) {
+    const img = new Image()
+    img.src = src
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = img.width
+    canvas.height = img.height
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(img, 0, 0)
+    return { data: ctx.getImageData(0, 0, img.width, img.height).data, w: img.width, h: img.height }
+  }
+  ;(async () => {
+    const out = document.getElementById('out')
+    try {
+      const [x, y] = await Promise.all([load(a), load(b)])
+      if (x.w !== y.w || x.h !== y.h) {
+        out.textContent = `SIZE ${x.w}x${x.h} vs ${y.w}x${y.h}`
+        document.title = 'size-mismatch'
+        return
+      }
+      let diff = 0
+      let maxDelta = 0
+      for (let i = 0; i < x.data.length; i += 4) {
+        const d = Math.max(
+          Math.abs(x.data[i] - y.data[i]),
+          Math.abs(x.data[i + 1] - y.data[i + 1]),
+          Math.abs(x.data[i + 2] - y.data[i + 2]),
+        )
+        if (d > 0) diff += 1
+        if (d > maxDelta) maxDelta = d
+      }
+      out.textContent = `size ${x.w}x${x.h} differing=${diff} maxDelta=${maxDelta}`
+      document.title = diff === 0 ? 'identical' : 'different'
+    } catch (error) {
+      out.textContent = 'ERR ' + error.message
+      document.title = 'error'
+    }
+  })()
+</script>
+</body>

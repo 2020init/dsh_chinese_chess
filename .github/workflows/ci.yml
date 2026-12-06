@@ -13,7 +13,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: client bundle is up to date
+        run: node scripts/build-client.mjs --check
       - name: rules regression (perft)
         run: node test/perft.mjs
+      - name: notation
+        run: node test/notation.mjs
+      - name: renderer layering
+        run: node test/renderer.mjs
       - name: docs have no machine-local paths or secrets
         run: node scripts/check-docs.mjs

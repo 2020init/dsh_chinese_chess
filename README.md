@@ -141,7 +141,8 @@ curl http://127.0.0.1:<DSH 端口>/xiangqi/api/engine/status
 ├── package.json          # 插件清单：exports / dsh.bundle / dsh.client
 ├── cordis.patch.yml      # Host 插入点
 ├── index.js              # Host：/xiangqi/api/* 路由、棋局状态、引擎调度
-├── client.js             # Client：侧栏标签页、棋盘渲染、皮肤、设置
+├── client.js             # Client 构建产物（由 client/src 生成，勿手改）
+├── client/src/           # 客户端源码：core / game / themes / ui
 ├── lib/
 │   ├── rules.js          # 规则内核（纯函数，无依赖）
 │   └── engine.js         # UCI 子进程封装
@@ -159,6 +160,9 @@ curl http://127.0.0.1:<DSH 端口>/xiangqi/api/engine/status
 ## 开发
 
 ```bash
+# 渲染层回归：绘制顺序与状态标记（不需要浏览器）
+node test/renderer.mjs
+
 # 规则回归：perft 1~4 必须全部对齐（44 / 1,920 / 79,666 / 3,290,240）
 node test/perft.mjs
 

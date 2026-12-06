@@ -13,6 +13,9 @@
 ## 跑测试
 
 ```bash
+node scripts/build-client.mjs          # 改了 client/src 之后必跑，产物要一起提交
+node scripts/build-client.mjs --check  # 只校验产物是否最新（CI 也跑这个）
+node test/renderer.mjs                 # 绘制顺序回归（上一手→棋子→箭头→目标→选中）
 node test/perft.mjs                    # 规则回归（必须全绿）
 node test/engine-check.mjs <pikafish>  # 引擎握手与搜索
 node test/host-smoke.mjs               # Host 路由 + 引擎解析（需先配好引擎）
@@ -28,15 +31,19 @@ node scripts/check-docs.mjs            # 文档里有没有泄漏本机路径
 | `lib/rules.js` | 纯函数：走法、终局、FEN | IO、状态、依赖 |
 | `lib/engine.js` | UCI 子进程封装 | 棋规判断 |
 | `index.js` | HTTP 路由、棋局状态、引擎调度 | 渲染逻辑 |
-| `client.js` | 渲染、交互、偏好 | **合法性判断**（必须问 Host） |
+| `client/src/game/` | 几何、摆子解析、纯 SVG 渲染、音效 | React、网络 |
+| `client/src/ui/` | 组件、状态、交互 | 合法性判断、渲染细节 |
+| `client.js` | **构建产物**，不要手改 | — |
 
-两条硬规矩：
+三条硬规矩：
 
 1. **规则只有一份**。客户端不得自己判断合法/非法，只能发意图并展示 Host 的结果；
-2. **皮肤只换 token**。`svgBoard()` 里不允许出现 `if (theme === 'A')` 这类分支，新增外观 = 新增 token。
+2. **皮肤只换 token**。`svgBoard()` 里不允许出现 `if (theme === 'A')` 这类分支，新增外观 = 新增 token；
+3. **`client/src/game/` 不许 import React**——它必须能被 Node 直接单测（见 `test/renderer.mjs`）。
 
 ## 提交
 
+- 改了 `client/src/**` 必须跑 `node scripts/build-client.mjs` 并提交生成后的 `client.js`（CI 会校验）；
 - 一个提交做一件事，说明「为什么」而不是「改了什么」；
 - 修 bug 时在提交信息里写清触发条件（例：`已选中甲子时点乙子被判为非法`）；
 - 改了用户可见行为，同步更新 `CHANGELOG.md`；
